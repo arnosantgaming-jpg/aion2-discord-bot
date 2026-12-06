@@ -103,14 +103,16 @@ test('admin settings: only Manage Server can change them; nicknames off stops re
     msg(ADMIN, '!gscp set nicknames off'),           // officer has Manage Server
     msg(ADMIN, '!gscp set format {ign} [{cpk}]'),
     msg(MEMBER, '!gscp as siel Zen'),
-    msg(MEMBER, '!gscp settings'),
+    msg(MEMBER, '!gscp settings'),                   // not admin either
+    msg(ADMIN, '!gscp settings'),
   );
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
   const r = w.discord.replies.map(x => x.content);
   assert.match(r[0], /Only members with \*\*Manage Server\*\*/);
   assert.match(r[1], /Nicknames turned \*\*off\*\*/);
   assert.match(r[2], /Example: `Arno \[112k\]`/);
-  assert.match(r[4], /Nicknames: \*\*off\*\*/);
+  assert.match(r[4], /Only members with \*\*Manage Server\*\*/, 'settings are admin-only');
+  assert.match(r[5], /Nicknames: \*\*off\*\*/);
   assert.equal(w.discord.renames.length, 0);
 
   w.reg.messages.push(msg(ADMIN, '!gscp set nicknames on'));

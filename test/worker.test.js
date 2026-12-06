@@ -149,7 +149,7 @@ test('/gscp register validates input and protects other members\' characters', a
 test('admin-only settings; ephemeral replies; help', async () => {
   const w = world(); const { kp, publicHex } = await keys();
   const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
-  const setNick = on => ({ options: [{ type: 2, name: 'set', options: [{ type: 1, name: 'nicknames', options: [{ name: 'enabled', value: on }] }] }] });
+  const setNick = on => ({ name: 'gscp-admin', options: [{ type: 2, name: 'set', options: [{ type: 1, name: 'nicknames', options: [{ name: 'enabled', value: on }] }] }] });
 
   const r1 = await send(w, env, kp, interaction(MEMBER, setNick(false)));
   assert.deepEqual(await r1.json(), { type: 5, data: { flags: 64 } }, 'only the user sees it');
@@ -277,7 +277,7 @@ test('admin log channel records sign-ups and removals; guide is posted once and 
   const w = world(); const { kp, publicHex } = await keys();
   const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
   w.guild.channels.push({ id: '303', name: 'mod-log', messages: [] }, { id: '404', name: '🔄・aion2-sync', messages: [] });
-  const set = (name, options) => ({ options: [{ type: 2, name: 'set', options: [{ type: 1, name, options }] }] });
+  const set = (name, options) => ({ name: 'gscp-admin', options: [{ type: 2, name: 'set', options: [{ type: 1, name, options }] }] });
 
   await send(w, env, kp, interaction(MEMBER, set('log-channel', [{ name: 'channel', value: '303' }])));
   assert.match(w.discord.interactionReplies.pop().body.content, /Only members with/, 'admins only');
@@ -297,9 +297,15 @@ test('admin log channel records sign-ups and removals; guide is posted once and 
   assert.equal(guide.length, 1);
   assert.match(guide[0].body.embeds[0].title, /How to use/);
   assert.match(guide[0].body.embeds[0].description, /Use the commands in <#C1>/, 'points at the register channel');
+  assert.match(guide[0].body.embeds[0].description, /Leaderboard:\*\* <#C2>/, 'and the leaderboard channel');
+  // Turning the leaderboard off updates the guide by itself.
+  await send(w, env, kp, interaction(ADMIN, set('leaderboard', [{ name: 'enabled', value: false }]), { roles: ['R_OFFICER'] }));
+  const lastGuide = w.discord.edits.filter(e => e.cid === '404').pop();
+  assert.ok(lastGuide, 'guide edited after leaderboard change');
+  assert.doesNotMatch(lastGuide.body.embeds[0].description, /Leaderboard/);
+  await send(w, env, kp, interaction(ADMIN, set('leaderboard', [{ name: 'enabled', value: true }]), { roles: ['R_OFFICER'] }));
   await send(w, env, kp, interaction(ADMIN, set('guide-channel', [{ name: 'channel', value: '404' }]), { roles: ['R_OFFICER'] }));
   assert.equal(w.discord.sent.filter(x => x.cid === '404').length, 1, 'second time edits the same post');
-  assert.ok(w.discord.edits.find(e => e.cid === '404'));
 
   // Turning the log off.
   await send(w, env, kp, interaction(ADMIN, set('log-channel', []), { roles: ['R_OFFICER'] }));
@@ -313,4 +319,29 @@ test('reply retries while Discord has not registered the "thinking..." answer ye
   w.discord.editOriginal = async (...a) => (fails-- > 0 ? { status: 404, data: { message: 'Unknown Webhook' } } : real(...a));
   await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
   assert.match(w.discord.interactionReplies[0].body.content, /✅ Registered/);
+});
+
+test('admin commands live in /gscp-admin, hidden from members; help hides the admin section', async () => {
+  const [member, admin] = S.COMMANDS;
+  assert.equal(member.name, 'gscp');
+  assert.deepEqual(member.options.map(o => o.name), ['register', 'remove', 'help']);
+  assert.ok(!member.default_member_permissions, 'members see /gscp');
+  assert.equal(admin.name, 'gscp-admin');
+  assert.equal(admin.default_member_permissions, String(1 << 5), 'only Manage Server sees /gscp-admin');
+
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  const help = async perms => {
+    const it = interaction(MEMBER, { options: [{ type: 1, name: 'help' }] });
+    it.member.permissions = perms;
+    return (await (await send(w, env, kp, it)).json()).data.embeds[0].fields.map(f => f.name).join(' | ');
+  };
+  assert.doesNotMatch(await help('0'), /Admins/);
+  assert.match(await help(String(1 << 5)), /Admins/);
+
+  // Even if a member reaches settings (typed command), they're refused.
+  await send(w, env, kp, interaction(MEMBER, { name: 'gscp-admin', options: [{ type: 1, name: 'settings' }] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Only members with \*\*Manage Server\*\*/);
+  await send(w, env, kp, interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 1, name: 'settings' }] }, { roles: ['R_OFFICER'] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /\*\*Settings\*\*/);
 });

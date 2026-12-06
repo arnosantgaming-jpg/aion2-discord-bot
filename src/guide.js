@@ -1,18 +1,23 @@
 'use strict';
-// The "how to use the bot" post that admins put in a channel with /gscp set guide-channel.
+// The "how to use the bot" post that admins put in a channel with /gscp-admin set guide-channel.
 const cfg = require('../config');
 const L = require('./lib');
 
-/** registerChannelId: where members should run the commands (shown as a clickable #channel). */
-function guideEmbed(registerChannelId) {
+/**
+ * registerChannelId: where members should run the commands (shown as a clickable #channel).
+ * leaderboardChannelId: where the leaderboard is (only when the leaderboard is on).
+ */
+function guideEmbed(registerChannelId, leaderboardChannelId = null) {
   const where = registerChannelId ? `<#${registerChannelId}>` : null;
+  const board = leaderboardChannelId ? `<#${leaderboardChannelId}>` : null;
   const example = L.buildNick('Arno', 2465, 118443, cfg.formats);
   return {
     title: '📖 How to use the GS/CP bot',
     color: 0xc9a227,
     description: 'The bot keeps your **nickname** and the **leaderboard** up to date with your main character\'s ' +
       'Gear Score and Combat Power, straight from NCSOFT.' +
-      (where ? `\n\n📍 **Use the commands in ${where}**` : ''),
+      (where ? `\n\n📍 **Use the commands in ${where}**` : '') +
+      (board ? `\n🏆 **Leaderboard:** ${board}` : ''),
     fields: [
       { name: '1️⃣ Register your main', value: [
         where ? `In ${where}, type \`/gscp register\` and fill in:` : 'Type `/gscp register` and fill in:',
@@ -24,7 +29,8 @@ function guideEmbed(registerChannelId) {
       ].join('\n') },
       { name: '2️⃣ That\'s it', value: [
         `Your nickname changes right away, e.g. \`${example}\`,`,
-        'and you appear on the leaderboard. Numbers refresh by themselves every few minutes.',
+        board ? `and you appear on the leaderboard in ${board}. Numbers refresh by themselves every few minutes.`
+          : 'and you appear on the leaderboard. Numbers refresh by themselves every few minutes.',
         'Only you see the bot\'s reply.',
       ].join('\n') },
       { name: '🔁 Changed main?', value: 'Run `/gscp register` again with the new character.' },
@@ -33,6 +39,7 @@ function guideEmbed(registerChannelId) {
         '• Big temporary jumps (battleground boosts) are ignored until they last 12 hours.',
         '• The server owner and people with roles above the bot can\'t be renamed (Discord rule).',
         '• `/gscp help` shows every command.',
+        ...(board ? ['• The leaderboard is ranked by Combat Power and updates by itself.'] : []),
       ].join('\n') },
     ],
   };

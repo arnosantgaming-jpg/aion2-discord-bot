@@ -1,11 +1,15 @@
 'use strict';
-// Slash command definitions (/gscp ...) and how they map onto the bot's existing commands.
+// Slash command definitions and how they map onto the bot's existing commands.
+//   /gscp        everyone: register, remove (yourself), help
+//   /gscp-admin  only members with Manage Server see it: set ..., settings, remove member
+// (Discord can only hide whole commands, so the admin parts are a separate command.)
 
 const cfg = require('../config');
 const L = require('./lib');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 2;
+const COMMANDS_VERSION = 3;
+const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;
 const TEXT_CHANNEL_TYPES = [0, 5];
@@ -24,14 +28,22 @@ const COMMANDS = [{
         { type: STRING, name: 'ign', description: 'Character name (capitals matter)', required: true, max_length: 32 },
       ],
     },
-    {
-      type: SUB, name: 'remove', description: 'Unregister yourself (admins: pick a member to remove them)',
-      options: [{ type: USER, name: 'member', description: 'Admins only: member to remove' }],
-    },
+    { type: SUB, name: 'remove', description: 'Unregister yourself' },
+    { type: SUB, name: 'help', description: 'How to use the bot' },
+  ],
+}, {
+  name: 'gscp-admin',
+  description: 'GS/CP tracker settings (admins)',
+  contexts: [0],
+  default_member_permissions: MANAGE_GUILD,   // hidden from members without Manage Server
+  options: [
     { type: SUB, name: 'settings', description: "Show this server's settings" },
-    { type: SUB, name: 'help', description: 'Show every command' },
     {
-      type: GROUP, name: 'set', description: 'Admins: change settings',
+      type: SUB, name: 'remove', description: "Remove a member's registration",
+      options: [{ type: USER, name: 'member', description: 'Member to remove', required: true }],
+    },
+    {
+      type: GROUP, name: 'set', description: 'Change settings',
       options: [
         { type: SUB, name: 'nicknames', description: 'Rename members to IGN | GS | CP, or stop',
           options: [{ type: BOOL, name: 'enabled', description: 'On or off', required: true }] },
@@ -98,7 +110,8 @@ function toCommand(data) {
   return { cmd: { type: 'error', error: 'Unknown command.' }, ephemeral: true };
 }
 
-function slashHelpEmbed(registerChannelId) {
+/** admin: show the admin section (the user has Manage Server or Administrator). */
+function slashHelpEmbed(registerChannelId, admin = false) {
   const l = (c, what) => `**\`${c}\`**\n${what}`;
   return {
     title: '📖 GS/CP bot — commands',
@@ -109,19 +122,23 @@ function slashHelpEmbed(registerChannelId) {
       { name: '👤 Members', value: [
         l('/gscp register region server ign', 'Register your main (again to change it). Your nickname updates right away.'),
         l('/gscp remove', 'Unregister yourself.'),
-        l('/gscp settings', "This server's settings."),
       ].join('\n\n') },
-      { name: '🛠️ Admins (Manage Server)', value: [
-        l('/gscp set nicknames enabled', 'Rename members to IGN | GS | CP, or stop.'),
-        l('/gscp set leaderboard enabled|channel', 'Turn the leaderboard on/off or move it.'),
-        l('/gscp set format format', 'Nickname format with {ign} {gs} {cp} {cpk}, or `default`.'),
-        l('/gscp set log-channel channel', 'Log who registered or left in an admin channel (empty = off).'),
-        l('/gscp set guide-channel channel', 'Post the how-to-use guide in a channel.'),
-        l('/gscp remove member', "Remove someone's registration."),
-      ].join('\n\n') },
+      ...(admin ? [{ name: '🛠️ Admins — /gscp-admin (only Manage Server can see it)', value: [
+        l('/gscp-admin settings', "This server's settings."),
+        l('/gscp-admin set nicknames enabled', 'Rename members to IGN | GS | CP, or stop.'),
+        l('/gscp-admin set leaderboard enabled|channel', 'Turn the leaderboard on/off or move it.'),
+        l('/gscp-admin set format format', 'Nickname format with {ign} {gs} {cp} {cpk}, or `default`.'),
+        l('/gscp-admin set log-channel channel', 'Log who registered or left in an admin channel (empty = off).'),
+        l('/gscp-admin set guide-channel channel', 'Post the how-to-use guide in a channel.'),
+        l('/gscp-admin set register-channel channel', 'Where members use the commands (shown in the guide).'),
+        l('/gscp-admin remove member', "Remove someone's registration."),
+      ].join('\n\n') }] : []),
       { name: 'ℹ️', value: `GS/CP refresh by themselves every few minutes. Typing \`${cfg.prefix} as siel Arno\` still works too (slower).` },
     ],
   };
 }
 
-module.exports = { COMMANDS, COMMANDS_VERSION, toCommand, slashHelpEmbed };
+/** Does the interaction's member have Manage Server or Administrator? (Discord sends the computed bitfield.) */
+const canManage = member => { try { const p = BigInt((member && member.permissions) || '0'); return (p & 0x20n) !== 0n || (p & 0x8n) !== 0n; } catch { return false; } };
+
+module.exports = { COMMANDS, COMMANDS_VERSION, NAMES: COMMANDS.map(c => c.name), toCommand, slashHelpEmbed, canManage };

@@ -169,14 +169,14 @@ async function handleRequest(request, env, ctx, overrides) {
     ctx.waitUntil(registerCommands(d, env).catch(err => d.log('❌ ' + err.message)));
     return json({ type: 1 });
   }
-  if (i.type === 2 && i.data && i.data.name === 'gscp') {
+  if (i.type === 2 && i.data && S.NAMES.includes(i.data.name)) {
     if (!i.guild_id || !i.member) return json({ type: 4, data: { content: 'Use this command in a server.', flags: EPHEMERAL } });
     const { cmd, ephemeral } = S.toCommand(i.data);
     // Static answers go back in one step; no follow-up needed.
     if (cmd.type === 'slash-help') {
       let regId = null;
       try { const g = (await d.store.load()).state.guilds[i.guild_id]; regId = g && g.registerChannelId; } catch { /* help still works */ }
-      return json({ type: 4, data: { embeds: [S.slashHelpEmbed(regId)], flags: EPHEMERAL } });
+      return json({ type: 4, data: { embeds: [S.slashHelpEmbed(regId, S.canManage(i.member))], flags: EPHEMERAL } });
     }
     if (cmd.type === 'error') return json({ type: 4, data: { content: '❌ ' + cmd.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
     ctx.waitUntil(handleInteraction(i, cmd, d, env).catch(err => d.log('❌ slash command failed: ' + (err.stack || err))));

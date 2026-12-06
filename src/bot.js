@@ -210,6 +210,20 @@ async function needAdmin({ discord, guild, m, say }) {
   return false;
 }
 
+/** The guide for this server, pointing at its register and leaderboard channels. */
+function guideBody(g, channels) {
+  const reg = g.registerChannelId || (findChannel(channels, null, cfg.registerChannel) || {}).id;
+  const lb = g.settings.leaderboard ? (findChannel(channels, g.leaderboardChannelId, cfg.leaderboardChannel) || {}).id : null;
+  return { embeds: [guideEmbed(reg, lb)], allowed_mentions: { parse: [] } };
+}
+
+/** If a guide has been posted, update it in place (after channel / leaderboard settings change). */
+async function refreshGuide({ discord, g, channels, dryRun, log, tag }) {
+  if (!g.guideChannelId || !g.guideMessageId || dryRun) return;
+  const r = await discord.edit(g.guideChannelId, g.guideMessageId, guideBody(g, channels));
+  if (!discord.ok(r)) log(`${tag}   ⚠️ couldn't update the guide post: HTTP ${r.status}`);
+}
+
 /** Post a line in the admin log channel, if one is set. */
 async function postLog({ discord, g, channels, text, dryRun, log, tag }) {
   if (!g.logChannelId || !channels.find(c => c.id === g.logChannelId)) return;
@@ -231,6 +245,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
     case 'error': return say('❌ ' + cmd.error, '❌');
 
     case 'settings': {
+      if (!(await needAdmin({ discord, guild, m, say }))) return;
       const s = g.settings;
       const lb = findChannel(channels, g.leaderboardChannelId, cfg.leaderboardChannel);
       return say([
@@ -271,10 +286,12 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         if (chan) {
           if (!channels.find(c => c.id === chan)) return say("❌ I can't see that channel.", '❌');
           g.leaderboardChannelId = chan; g.leaderboardMessageId = null; g.settings.leaderboard = true;
+          await refreshGuide({ discord, g, channels, dryRun, log, tag });
           return say(`✅ Leaderboard will be posted in <#${chan}>.`, '✅');
         }
         if (onoff === null) return say('❌ Use `on`, `off` or a #channel.', '❌');
         g.settings.leaderboard = onoff;
+        await refreshGuide({ discord, g, channels, dryRun, log, tag });
         return say(`✅ Leaderboard turned **${onoff ? 'on' : 'off'}**.`, '✅');
       }
       if (cmd.key === 'format') {
@@ -287,6 +304,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       if (cmd.key === 'register') {
         if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see, e.g. `#sign-ups`.', '❌');
         g.registerChannelId = chan; g.lastMessageId = null;
+        await refreshGuide({ discord, g, channels, dryRun, log, tag });
         return say(`✅ Sign-ups will be read from <#${chan}> from now on.`, '✅');
       }
       if (cmd.key === 'log' || cmd.key === 'log-channel') {
@@ -297,8 +315,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       }
       if (cmd.key === 'guide' || cmd.key === 'guide-channel') {
         if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see.', '❌');
-        const regId = g.registerChannelId || (findChannel(channels, null, cfg.registerChannel) || {}).id;
-        const body = { embeds: [guideEmbed(regId)], allowed_mentions: { parse: [] } };
+        const body = guideBody(g, channels);
         let r = g.guideChannelId === chan && g.guideMessageId ? await discord.edit(chan, g.guideMessageId, body) : { status: 404 };
         if (r.status === 404 || r.status === 403) r = await discord.send(chan, body);
         if (!discord.ok(r)) return say(`❌ Couldn't post in <#${chan}> (HTTP ${r.status}). Give me Send Messages + Embed Links there.`, '❌');
