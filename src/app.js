@@ -231,7 +231,7 @@ async function handleInteraction(i, cmd, d, env) {
     if (cmd.type === 'register' || cmd.type === 'remove' || cmd.type === 'set') {
       // The bot user's ID is the application ID.
       await B.updateGuild({ discord, state, botId: appId, gl: { id: gid, name: guild.name || gid }, g, guild, find, tag, log,
-        dryRun: false, now, summary, only: new Set([user.id]), maxRenames: 2 });
+        dryRun: false, now, summary, only: new Set([user.id, cmd.target].filter(Boolean)), maxRenames: 2 });
     }
     const op = Ops.diff(before, state, gid);
     if (op) await store.addOp(op, now);

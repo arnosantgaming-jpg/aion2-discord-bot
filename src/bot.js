@@ -326,8 +326,12 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
     }
 
     case 'register': {
+      // cmd.target: an admin registering someone else.
+      const forOther = cmd.target && cmd.target !== m.author.id;
+      if (forOther && !(await needAdmin({ discord, guild, m, say }))) return;
+      const uidFor = forOther ? cmd.target : m.author.id;
       const key = L.charKey(cmd.region, cmd.server, cmd.ign);
-      const owner = Object.entries(g.members).find(([uid, r]) => r.key === key && uid !== m.author.id);
+      const owner = Object.entries(g.members).find(([uid, r]) => r.key === key && uid !== uidFor);
       if (owner) return say(`❌ **${cmd.ign}** is already registered by <@${owner[0]}>. Ask an admin if that's wrong.`, '❌');
 
       let c = state.chars[key];
@@ -345,16 +349,17 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         Object.assign(c, { gs: st.gs, cp: st.cp, level: st.level, cls: st.cls, name: st.name || c.ign, updatedAt: now, status: 'ok', pending: null });
       }
       state.chars[key] = c;
-      const prev = g.members[m.author.id] && g.members[m.author.id].key !== key ? state.chars[g.members[m.author.id].key] : null;
-      g.members[m.author.id] = { key, registeredAt: now };
+      const prev = g.members[uidFor] && g.members[uidFor].key !== key ? state.chars[g.members[uidFor].key] : null;
+      g.members[uidFor] = { key, registeredAt: now, ...(forOther ? { by: m.author.id } : {}) };
       summary.registered++;
-      await adminLog(`📝 <@${m.author.id}> registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})` +
+      await adminLog(`📝 ${forOther ? `<@${m.author.id}> registered <@${uidFor}> as` : `<@${uidFor}> registered`} **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})` +
         (L.isGood(c.cp) ? ` · GS ${fmt(c.gs)} · CP ${fmt(c.cp)}` : '') +
         (prev ? ` — was **${prev.name || prev.ign}**` : ''));
-      log(`${tag}   registered ${m.author.username} -> ${c.name || c.ign} (${cmd.server})`);
+      log(`${tag}   registered ${forOther ? uidFor + ' (by ' + m.author.username + ')' : m.author.username} -> ${c.name || c.ign} (${cmd.server})`);
       const statsLine = L.isGood(c.cp) ? ` — ${c.cls ? c.cls + ' · ' : ''}GS **${fmt(c.gs)}** · CP **${fmt(c.cp)}**` : '';
-      return say(`✅ Registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})${statsLine}. ` +
-        (instant ? 'Updating your nickname and the leaderboard now.' : 'Your nickname and the leaderboard update on the next run.'), '✅');
+      const whose = forOther ? 'their' : 'your';
+      return say(`✅ Registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})${forOther ? ` for <@${uidFor}>` : ''}${statsLine}. ` +
+        (instant ? `Updating ${whose} nickname and the leaderboard now.` : `${forOther ? 'Their' : 'Your'} nickname and the leaderboard update on the next run.`), '✅');
     }
   }
 }

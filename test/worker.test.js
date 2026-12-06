@@ -345,3 +345,29 @@ test('admin commands live in /gscp-admin, hidden from members; help hides the ad
   await send(w, env, kp, interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 1, name: 'settings' }] }, { roles: ['R_OFFICER'] }));
   assert.match(w.discord.interactionReplies.pop().body.content, /\*\*Settings\*\*/);
 });
+
+test('/gscp-admin register: admins register someone else, renamed at once and logged', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.guild.channels.push({ id: '303', name: 'mod-log', messages: [] });
+  const adminReg = (by, roles) => interaction(by, { name: 'gscp-admin', options: [{ type: 1, name: 'register', options: [
+    { name: 'member', value: MEMBER.id }, { name: 'region', value: 'as' }, { name: 'server', value: 'siel' }, { name: 'ign', value: 'flora' }] }] }, { roles });
+
+  await send(w, env, kp, interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 2, name: 'set', options: [{ type: 1, name: 'log-channel', options: [{ name: 'channel', value: '303' }] }] }] }, { roles: ['R_OFFICER'] }));
+  await send(w, env, kp, adminReg(OWNER, []));      // owner counts as admin
+  w.discord.interactionReplies.length = 0;
+
+  // A member can't register someone else.
+  const w2 = world();
+  await send(w2, env, kp, interaction(MEMBER, { name: 'gscp-admin', options: [{ type: 1, name: 'register', options: [
+    { name: 'member', value: ADMIN.id }, { name: 'region', value: 'as' }, { name: 'server', value: 'siel' }, { name: 'ign', value: 'Arno' }] }] }));
+  assert.match(w2.discord.interactionReplies.pop().body.content, /Only members with \*\*Manage Server\*\*/);
+
+  const { state } = await w.store.load();
+  assert.equal(state.guilds.G1.members[MEMBER.id].key, 'as|siel|flora', 'registered for Flora');
+  assert.equal(state.guilds.G1.members[MEMBER.id].by, OWNER.id);
+  assert.ok(!state.guilds.G1.members[OWNER.id], 'not for the admin');
+  assert.equal(w.guild.members[MEMBER.id].nick, 'flora | GS 2100 | CP 102.1k', 'Flora renamed right away');
+  const log = w.discord.sent.filter(x => x.cid === '303').pop().body.content;
+  assert.match(log, /📝 <@999999999999999999> registered <@222222222222222222> as \*\*flora\*\*/);
+});

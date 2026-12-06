@@ -8,11 +8,16 @@ const cfg = require('../config');
 const L = require('./lib');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 4;
+const COMMANDS_VERSION = 5;
 const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;
 const TEXT_CHANNEL_TYPES = [0, 5];
+
+const REGION = { type: STRING, name: 'region', description: 'Game region', required: true,
+  choices: [{ name: 'Asia', value: 'as' }, { name: 'Europe', value: 'eu' }, { name: 'NA East', value: 'nae' }, { name: 'NA West', value: 'naw' }] };
+const SERVER = { type: STRING, name: 'server', description: 'Server, e.g. siel', required: true, max_length: 32 };
+const IGN = { type: STRING, name: 'ign', description: 'Character name (capitals matter)', required: true, max_length: 32 };
 
 const COMMANDS = [{
   name: 'gscp',
@@ -21,12 +26,7 @@ const COMMANDS = [{
   options: [
     {
       type: SUB, name: 'register', description: 'Register (or change) your main character',
-      options: [
-        { type: STRING, name: 'region', description: 'Game region', required: true,
-          choices: [{ name: 'Asia', value: 'as' }, { name: 'Europe', value: 'eu' }, { name: 'NA East', value: 'nae' }, { name: 'NA West', value: 'naw' }] },
-        { type: STRING, name: 'server', description: 'Server, e.g. siel', required: true, max_length: 32 },
-        { type: STRING, name: 'ign', description: 'Character name (capitals matter)', required: true, max_length: 32 },
-      ],
+      options: [REGION, SERVER, IGN],
     },
     { type: SUB, name: 'remove', description: 'Unregister yourself' },
     { type: SUB, name: 'help', description: 'How to use the bot' },
@@ -38,6 +38,10 @@ const COMMANDS = [{
   default_member_permissions: MANAGE_GUILD,   // hidden from members without Manage Server
   options: [
     { type: SUB, name: 'settings', description: "Show this server's settings" },
+    {
+      type: SUB, name: 'register', description: 'Register a character for another member',
+      options: [{ type: USER, name: 'member', description: 'Member to register', required: true }, REGION, SERVER, IGN],
+    },
     {
       type: SUB, name: 'remove', description: "Remove a member's registration",
       options: [{ type: USER, name: 'member', description: 'Member to remove', required: true }],
@@ -76,10 +80,14 @@ function toCommand(data) {
   if (!sub) return { cmd: { type: 'help' }, ephemeral: true };
   const o = sub.options;
   switch (sub.name) {
-    case 'register':
+    case 'register': {
       // Same checks as the typed command (server name, IGN length, region).
-      return { cmd: L.parseCommand(`${cfg.prefix} ${opt(o, 'region')} ${String(opt(o, 'server') || '').trim()} ${String(opt(o, 'ign') || '').trim()}`,
-        { prefix: cfg.prefix, regions: cfg.regions }), ephemeral: true };
+      const cmd = L.parseCommand(`${cfg.prefix} ${opt(o, 'region')} ${String(opt(o, 'server') || '').trim()} ${String(opt(o, 'ign') || '').trim()}`,
+        { prefix: cfg.prefix, regions: cfg.regions });
+      const member = opt(o, 'member');                  // /gscp-admin register: someone else
+      if (member && cmd.type === 'register') cmd.target = member;
+      return { cmd, ephemeral: true };
+    }
     case 'remove': {
       const target = opt(o, 'member');
       return { cmd: target ? { type: 'remove', target } : { type: 'remove' }, ephemeral: true };
@@ -125,6 +133,7 @@ function slashHelpEmbed(registerChannelId, admin = false) {
       ].join('\n\n') },
       ...(admin ? [{ name: '🛠️ Admins — /gscp-admin (only Manage Server can see it)', value: [
         l('/gscp-admin settings', "This server's settings."),
+        l('/gscp-admin register member region server ign', 'Register a character for someone else.'),
         l('/gscp-admin set nicknames enabled', 'Rename members to IGN | GS | CP, or stop.'),
         l('/gscp-admin set leaderboard enabled|channel', 'Turn the leaderboard on/off or move it.'),
         l('/gscp-admin set format format', 'Nickname format with {ign} {gs} {cp} {cpk}, or `default`.'),

@@ -26,7 +26,7 @@ second and renames the member immediately. A Cloudflare timer refreshes everyone
 Data lives in a free Cloudflare D1 database (tables are created automatically).
 
 **Slash commands:** members: `/gscp register` (region, server, IGN) · `/gscp remove` · `/gscp help`.
-Admins: `/gscp-admin settings` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|guide-channel` ·
+Admins: `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|guide-channel` ·
 `/gscp-admin remove member`. `/gscp-admin` is only visible to members with **Manage Server** (change who can use it in
 Server Settings → Integrations → GS Tracker), and the bot checks the permission again either way.
 Replies are only visible to the person who ran the command. `log-channel` posts who registered or left in an
