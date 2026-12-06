@@ -6,14 +6,14 @@
 //
 // What it does:
 //   • renames #gscp-register / #gscs-register -> 📝・gscp-register, leaderboard -> 🏆・gscp-leaderboard
-//   • creates 📊・gscp-stats (read-only for members; GS Tracker posts shared /gscp stats there)
+//   • creates 📊・gscp-stats (read-only for members; GS/CP Tracker posts shared /gscp stats there)
 //   • puts them in the same category as the aion2-sync guide channel (or a new "🏆 GS / CP" category), in order
 //   • sets short channel topics
 
 const API = 'https://discord.com/api/v10';
 const TOKEN = process.env.TIDY_TOKEN;
 const APPLY = process.argv.includes('--apply');
-const GS_TRACKER = '1560451771602567289';            // the bot that posts the leaderboard / shared stats
+const GSCP_TRACKER = '1560451771602567289';            // the bot that posts the leaderboard / shared stats
 const SEP = '・';
 
 const VIEW = 1n << 10n, SEND = 1n << 11n, EMBED = 1n << 14n, HISTORY = 1n << 16n, THREADS = (1n << 35n) | (1n << 36n) | (1n << 38n);
@@ -72,7 +72,7 @@ async function main() {
   }
   const statsName = `📊${SEP}gscp-stats`;
   const statsTopic = 'Stats people share with /gscp stats share:True';
-  if (!stats) plan.push({ what: `create #${statsName} (members read-only, GS Tracker can post)`, key: 'stats' });
+  if (!stats) plan.push({ what: `create #${statsName} (members read-only, GS/CP Tracker can post)`, key: 'stats' });
   else if (stats.name !== statsName || stats.topic !== statsTopic) plan.push({ what: `#${stats.name}: rename/topic`, id: stats.id, patch: { name: statsName, topic: statsTopic } });
   plan.push({ what: 'order: guide, register, leaderboard, stats', key: 'order' });
 
@@ -88,7 +88,7 @@ async function main() {
       name: statsName, type: 0, topic: statsTopic, parent_id: category,
       permission_overwrites: [
         { id: pick.id, type: 0, allow: String(VIEW | HISTORY), deny: String(SEND | THREADS) },      // @everyone: read only
-        { id: GS_TRACKER, type: 1, allow: String(VIEW | SEND | EMBED | HISTORY), deny: '0' },       // GS Tracker posts
+        { id: GSCP_TRACKER, type: 1, allow: String(VIEW | SEND | EMBED | HISTORY), deny: '0' },       // GS/CP Tracker posts
       ],
     });
   }

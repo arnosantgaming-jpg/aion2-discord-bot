@@ -24,7 +24,7 @@ function world() {
     ],
     channels: [reg, lb],
     members: {
-      '100000000000000000': { username: 'GS Tracker', roles: ['R_BOT'] },
+      '100000000000000000': { username: 'GS/CP Tracker', roles: ['R_BOT'] },
       [ADMIN.id]: { username: ADMIN.username, roles: ['R_OFFICER'] },
       [MEMBER.id]: { username: MEMBER.username, roles: [] },
       [OTHER.id]: { username: OTHER.username, roles: ['R_ADMIN'] },

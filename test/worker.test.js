@@ -61,7 +61,7 @@ function world() {
     ],
     channels: [reg, lb],
     members: {
-      [BOT]: { username: 'GS Tracker', roles: ['R_BOT'] },
+      [BOT]: { username: 'GS/CP Tracker', roles: ['R_BOT'] },
       [ADMIN.id]: { username: ADMIN.username, roles: ['R_OFFICER'] },
       [MEMBER.id]: { username: MEMBER.username, roles: [] },
       [OWNER.id]: { username: OWNER.username, roles: [] },

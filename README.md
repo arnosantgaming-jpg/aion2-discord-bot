@@ -29,7 +29,7 @@ Data lives in a free Cloudflare D1 database (tables are created automatically).
 `/gscp stats` sections: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles; `share` posts the card in the stats channel.
 Admins: `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|stats-channel|guide-channel` ·
 `/gscp-admin remove member`. `/gscp-admin` is only visible to members with **Manage Server** (change who can use it in
-Server Settings → Integrations → GS Tracker), and the bot checks the permission again either way.
+Server Settings → Integrations → GS/CP Tracker), and the bot checks the permission again either way.
 Replies are only visible to the person who ran the command. `log-channel` posts who registered or left in an
 admin channel; `guide-channel` posts a how-to-use guide (run it again to refresh the same post).
 
@@ -143,7 +143,7 @@ Anyone with **Manage Server** can run these in #gscp-register:
 2. **Bot** page:
    - **Reset Token** → copy it (shown once; keep it private).
    - Turn on **Message Content Intent** → **Save**. (Needed to read `!gscp` messages.
-     Members can also mention the bot instead, e.g. `@GS Tracker as siel Arno`, which works without it.)
+     Members can also mention the bot instead, e.g. `@GS/CP Tracker as siel Arno`, which works without it.)
 3. **General Information** → copy the **Application ID**.
 4. Your invite link (replace `APP_ID`):
    ```

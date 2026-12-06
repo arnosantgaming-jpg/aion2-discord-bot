@@ -11,7 +11,7 @@ function fakeDiscord({ guilds, noMemberList = false }) {
   const ok = r => r.status >= 200 && r.status < 300;
   const api = {
     sent, replies, reactions, renames, edits, interactionReplies, commandUploads, ok, calls: 0,
-    async me() { return { status: 200, data: { id: '100000000000000000', username: 'GS Tracker' } }; },
+    async me() { return { status: 200, data: { id: '100000000000000000', username: 'GS/CP Tracker' } }; },
     async guilds() { return guilds.map(x => ({ id: x.id, name: x.name })); },
     async guild(id) { const x = g(id); return { status: 200, data: { id, name: x.name, owner_id: x.owner, roles: x.roles } }; },
     async channels(id) { return { status: 200, data: g(id).channels.map(c => ({ id: c.id, name: c.name, type: 0 })) }; },
