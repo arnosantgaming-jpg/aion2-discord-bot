@@ -350,14 +350,15 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       const all = await discord.channels(guild.id);
       if (!discord.ok(all)) return say(`⚠️ I can't read this server's channels (HTTP ${all.status}).`, '⚠️');
       const N = cfg.setupNames;
-      const VIEW = 1n << 10n, SEND = 1n << 11n, EMBED = 1n << 14n, HISTORY = 1n << 16n, THREADS = (1n << 35n) | (1n << 36n) | (1n << 38n);
+      const VIEW = 1n << 10n, SEND = 1n << 11n, EMBED = 1n << 14n, HISTORY = 1n << 16n, THREADS = (1n << 35n) | (1n << 36n) | (1n << 38n), APP_CMDS = 1n << 31n;
+      const OPEN = VIEW | SEND | HISTORY | APP_CMDS;     // everyone can see, post and use /gscp in the register channel
       const readOnly = [
         { id: guild.id, type: 0, allow: String(VIEW | HISTORY), deny: String(SEND | THREADS) },            // @everyone reads
         ...(botId ? [{ id: botId, type: 1, allow: String(VIEW | SEND | EMBED | HISTORY), deny: '0' }] : []), // the bot posts
       ];
       const want = [
         { key: 'register', field: 'registerChannelId', cfgName: cfg.registerChannel, name: N.register,
-          topic: 'Sign up with /gscp register · see your stats with /gscp stats' },
+          topic: 'Sign up with /gscp register · see your stats with /gscp stats', open: true },
         { key: 'leaderboard', field: 'leaderboardChannelId', cfgName: cfg.leaderboardChannel, name: N.leaderboard,
           topic: 'Live GS / CP leaderboard, ranked by Combat Power · updates by itself', readOnly: true },
         { key: 'stats', field: 'statsChannelId', cfgName: cfg.statsChannel, name: N.stats,
@@ -377,14 +378,27 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
           if (discord.ok(r)) parent = r.data.id;
         }
       }
-      const made = [], kept = [], openToAll = [];
+      const made = [], kept = [], openToAll = [], opened = [], notOpened = [];
       for (let i = 0; i < want.length; i++) {
         const w = want[i];
         let ch = found[i];
-        if (ch) { kept.push(ch.id); }
+        if (ch) {
+          kept.push(ch.id);
+          if (w.open) {
+            // Existing register channel: make sure @everyone can see it, post and use slash commands (keep other denies).
+            const ow = (ch.permission_overwrites || []).find(o => o.id === guild.id) || { allow: '0', deny: '0' };
+            const allow = BigInt(ow.allow || 0) | OPEN, deny = BigInt(ow.deny || 0) & ~OPEN;
+            if (allow !== BigInt(ow.allow || 0) || deny !== BigInt(ow.deny || 0)) {
+              const r = await discord.setPermission(ch.id, guild.id, { type: 0, allow: String(allow), deny: String(deny) });
+              if (discord.ok(r)) opened.push(ch.id); else notOpened.push(ch.id);
+            }
+          }
+        }
         else {
           const body = { name: w.name, type: 0, topic: w.topic, ...(parent ? { parent_id: parent } : {}) };
-          let r = await discord.createChannel(guild.id, w.readOnly ? { ...body, permission_overwrites: readOnly } : body);
+          const overwrites = w.readOnly ? readOnly : w.open ? [{ id: guild.id, type: 0, allow: String(OPEN), deny: '0' }] : null;
+          let r = await discord.createChannel(guild.id, overwrites ? { ...body, permission_overwrites: overwrites } : body);
+          if (r.status === 403 && w.open) r = await discord.createChannel(guild.id, body);
           if (r.status === 403 && w.readOnly) { r = await discord.createChannel(guild.id, body); if (discord.ok(r)) openToAll.push(r.data.id); }
           if (r.status === 403) return say(MANAGE_CHANNELS_HELP + (made.length ? `\nCreated so far: ${made.map(id => `<#${id}>`).join(', ')}` : ''), '❌');
           if (!discord.ok(r)) return say(`⚠️ Couldn't create #${w.name} (HTTP ${r.status}). Try again in a minute.`, '⚠️');
@@ -404,6 +418,8 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       return say([
         made.length ? `✅ Created ${made.map(id => `<#${id}>`).join(', ')}.` : '✅ All channels already exist.',
         kept.length ? `Using ${kept.map(id => `<#${id}>`).join(', ')}.` : '',
+        opened.length ? `🔓 Opened ${opened.map(id => `<#${id}>`).join(', ')} to everyone.` : '',
+        notOpened.length ? `⚠️ I couldn't open ${notOpened.map(id => `<#${id}>`).join(', ')} to everyone (I need **Manage Roles**, or edit the channel's permissions: @everyone → View Channel, Send Messages, Use Application Commands).` : '',
         openToAll.length ? `⚠️ I couldn't make ${openToAll.map(id => `<#${id}>`).join(', ')} read-only; set that in the channel's permissions if you want.` : '',
         'The leaderboard is on and appears in a moment.' + guideNote,
       ].filter(Boolean).join('\n'), '✅');

@@ -65,6 +65,7 @@ function createDiscord(token, log = () => {}) {
     putCommands: (appId, commands) => call('PUT', `/applications/${appId}/commands`, commands),
     /** Edit the reply to a slash command (interaction tokens last 15 minutes). */
     editOriginal: (appId, itoken, body) => call('PATCH', `/webhooks/${appId}/${itoken}/messages/@original`, body),
+    setPermission: (cid, targetId, body) => call('PUT', `/channels/${cid}/permissions/${targetId}`, body, { reason: 'AION 2 GS/CP setup' }),
     createChannel: (gid, body) => call('POST', `/guilds/${gid}/channels`, body, { reason: 'AION 2 GS/CP setup' }),
     setNick: (gid, uid, nick) => call('PATCH', `/guilds/${gid}/members/${uid}`, { nick }, { reason: 'AION 2 GS/CP' }),
     messages: (cid, q) => call('GET', `/channels/${cid}/messages?${q}`),

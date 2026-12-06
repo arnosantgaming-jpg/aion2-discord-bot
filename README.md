@@ -131,8 +131,8 @@ Anyone with **Manage Server** can run these in #gscp-register:
 1. Open the bot's invite link (from whoever runs the bot) and pick your server.
 2. **Server Settings → Roles**: drag the bot's role **above** your members' roles
    (Discord only lets a bot rename people below it; it can never rename the server owner).
-3. Run **`/gscp-admin setup`**. The bot creates whatever is missing — 📝・gscp-register, 🏆・gscp-leaderboard
-   (read-only) and 📊・gscp-stats (read-only) in a "🏆 GS / CP" category — turns the leaderboard on and posts the
+3. Run **`/gscp-admin setup`**. The bot creates whatever is missing — 📝・gscp-register
+   (open to everyone), 🏆・gscp-leaderboard and 📊・gscp-stats (read-only), in a "🏆 GS / CP" category if none exist yet — turns the leaderboard on and posts the
    how-to guide. Channels you already have (with or without an emoji in front of the name) are kept.
    This needs the **Manage Channels** permission (included in the invite link; for an older invite, turn it on
    for the bot's role). You can also create the channels yourself instead.

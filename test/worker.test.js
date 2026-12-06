@@ -441,6 +441,7 @@ test('/gscp-admin setup creates only the missing channels, read-only where it sh
   const w = world(); const { kp, publicHex } = await keys();
   const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
   w.guild.channels.splice(1, 1);                       // no leaderboard channel; register (C1) exists, no stats
+  w.reg.overwrites = [{ id: 'G1', type: 0, allow: '0', deny: String(1 << 10) }];   // hidden from @everyone
   const setup = () => interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 1, name: 'setup' }] }, { roles: ['R_OFFICER'] });
 
   await send(w, env, kp, interaction(MEMBER, { name: 'gscp-admin', options: [{ type: 1, name: 'setup' }] }));
@@ -450,6 +451,10 @@ test('/gscp-admin setup creates only the missing channels, read-only where it sh
   const reply = w.discord.interactionReplies.pop().body.content;
   assert.match(reply, /Created <#\d+>, <#\d+>/);
   assert.match(reply, /Using <#C1>/);
+  assert.match(reply, /Opened <#C1> to everyone/);
+  const ev = w.reg.overwrites.find(o => o.id === 'G1');
+  assert.equal(BigInt(ev.deny) & (1n << 10n), 0n, 'no longer hidden');
+  assert.ok(BigInt(ev.allow) & (1n << 31n), 'slash commands allowed');
   const names = w.guild.channels.map(c => c.name);
   assert.ok(names.includes('🏆・gscp-leaderboard') && names.includes('📊・gscp-stats'), names.join());
   assert.ok(!names.includes('🏆 GS / CP'), 'joins the existing channels instead of making a category');
