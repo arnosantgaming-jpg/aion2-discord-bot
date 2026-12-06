@@ -153,6 +153,11 @@ const emptySummary = () => ({ guilds: 0, commands: 0, registered: 0, refreshed: 
 async function handleRequest(request, env, ctx, overrides) {
   if (request.method !== 'POST') {
     if (new URL(request.url).pathname === '/selftest') return json(await selfTest());
+    if (new URL(request.url).pathname === '/whoami') {       // the bot's public profile, as Discord stores it
+      const r = await deps(env, overrides).discord.me();
+      const u = r.data || {};
+      return json({ status: r.status, id: u.id, username: u.username, global_name: u.global_name, discriminator: u.discriminator });
+    }
     return new Response('AION 2 GS/CP bot is running.');
   }
   const d = deps(env, overrides);
