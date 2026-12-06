@@ -136,8 +136,9 @@ test('/gscp register: answers at once, renames the member and posts the leaderbo
 test('/gscp register validates input and protects other members\' characters', async () => {
   const w = world(); const { kp, publicHex } = await keys();
   const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
-  await send(w, env, kp, interaction(MEMBER, register('as', 'si3l', 'flora')));
-  assert.match(w.discord.interactionReplies.pop().body.content, /doesn't look like a server name/);
+  const bad = await (await send(w, env, kp, interaction(MEMBER, register('as', 'si3l', 'flora')))).json();
+  assert.equal(bad.type, 4, 'input errors answer in one step');
+  assert.match(bad.data.content, /doesn't look like a server name/);
   await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'Nobody')));
   assert.match(w.discord.interactionReplies.pop().body.content, /Couldn't find \*\*Nobody\*\*/);
   await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
@@ -158,8 +159,11 @@ test('admin-only settings; ephemeral replies; help', async () => {
   assert.match(w.discord.interactionReplies.pop().body.content, /Nicknames turned \*\*off\*\*/);
   assert.equal((await w.store.load()).state.guilds.G1.settings.nicknames, false);
 
-  await send(w, env, kp, interaction(MEMBER, { options: [{ type: 1, name: 'help' }] }));
-  assert.match(w.discord.interactionReplies.pop().body.embeds[0].title, /commands/);
+  const h = await send(w, env, kp, interaction(MEMBER, { options: [{ type: 1, name: 'help' }] }));
+  const hj = await h.json();
+  assert.equal(hj.type, 4, 'help answers in one step');
+  assert.equal(hj.data.flags, 64);
+  assert.match(hj.data.embeds[0].title, /commands/);
 });
 
 test('timer run folds in slash-command changes, refreshes, and saves', async () => {
@@ -299,4 +303,13 @@ test('admin log channel records sign-ups and removals; guide is posted once and 
   // Turning the log off.
   await send(w, env, kp, interaction(ADMIN, set('log-channel', []), { roles: ['R_OFFICER'] }));
   assert.match(w.discord.interactionReplies.pop().body.content, /Admin log turned \*\*off\*\*/);
+});
+
+test('reply retries while Discord has not registered the "thinking..." answer yet', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  const real = w.discord.editOriginal; let fails = 2;
+  w.discord.editOriginal = async (...a) => (fails-- > 0 ? { status: 404, data: { message: 'Unknown Webhook' } } : real(...a));
+  await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
+  assert.match(w.discord.interactionReplies[0].body.content, /✅ Registered/);
 });

@@ -172,6 +172,9 @@ async function handleRequest(request, env, ctx, overrides) {
   if (i.type === 2 && i.data && i.data.name === 'gscp') {
     if (!i.guild_id || !i.member) return json({ type: 4, data: { content: 'Use this command in a server.', flags: EPHEMERAL } });
     const { cmd, ephemeral } = S.toCommand(i.data);
+    // Static answers go back in one step; no follow-up needed.
+    if (cmd.type === 'slash-help') return json({ type: 4, data: { embeds: [S.slashHelpEmbed()], flags: EPHEMERAL } });
+    if (cmd.type === 'error') return json({ type: 4, data: { content: '❌ ' + cmd.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
     ctx.waitUntil(handleInteraction(i, cmd, d, env).catch(err => d.log('❌ slash command failed: ' + (err.stack || err))));
     return json({ type: 5, data: ephemeral ? { flags: EPHEMERAL } : {} });   // "Bot is thinking..."
   }
@@ -185,7 +188,14 @@ async function handleInteraction(i, cmd, d, env) {
   let replied = false;
   const say = async (text, _emoji, embeds) => {
     replied = true;
-    const r = await discord.editOriginal(appId, i.token, { content: text || '', embeds: embeds || [], allowed_mentions: { parse: [] } });
+    const body = { content: text || '', embeds: embeds || [], allowed_mentions: { parse: [] } };
+    // Discord may not have registered our "thinking..." answer yet ("Unknown Webhook"): wait and retry.
+    let r;
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      r = await discord.editOriginal(appId, i.token, body);
+      if (r.status !== 404) break;
+      await new Promise(res => setTimeout(res, 300 * attempt));
+    }
     if (!discord.ok(r)) {
       log(`❌ reply failed: HTTP ${r.status}`);
       await store.event('reply-failed', `HTTP ${r.status} ${(r.data && r.data.message) || ''}`, d.now());
