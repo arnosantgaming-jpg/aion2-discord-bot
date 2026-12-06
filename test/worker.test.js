@@ -420,3 +420,19 @@ test('channels with emoji prefixes are found; shared stats go to the stats chann
   const post = w.discord.sent.filter(x => x.cid === '505').pop();
   assert.match(post.body.embeds[0].footer.text, /Shared by flora_member|Shared by /);
 });
+
+test('timer edits the guide post once when its text changes (e.g. a stats channel appears)', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.guild.channels.push({ id: '404', name: '🔄・aion2-sync', messages: [] });
+  await send(w, env, kp, interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 2, name: 'set', options: [{ type: 1, name: 'guide-channel', options: [{ name: 'channel', value: '404' }] }] }] }, { roles: ['R_OFFICER'] }));
+  const guideEdits = () => w.discord.edits.filter(e => e.cid === '404').length;
+  await app.runCron(env, w.over); w.tick(400000);
+  assert.equal(guideEdits(), 0, 'unchanged guide is left alone');
+  w.guild.channels.push({ id: '505', name: '📊・gscp-stats', messages: [] });
+  await app.runCron(env, w.over); w.tick(400000);
+  assert.equal(guideEdits(), 1, 'edited once');
+  assert.match(JSON.stringify(w.discord.edits.filter(e => e.cid === '404').pop()), /<#505>/);
+  await app.runCron(env, w.over);
+  assert.equal(guideEdits(), 1, 'not again');
+});

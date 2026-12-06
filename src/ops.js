@@ -11,7 +11,7 @@
 const clone = o => JSON.parse(JSON.stringify(o));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const GUILD_FIELDS = ['lastMessageId', 'registerChannelId', 'leaderboardChannelId', 'leaderboardMessageId', 'logChannelId', 'guideChannelId', 'guideMessageId', 'statsChannelId'];
+const GUILD_FIELDS = ['lastMessageId', 'registerChannelId', 'leaderboardChannelId', 'leaderboardMessageId', 'logChannelId', 'guideChannelId', 'guideMessageId', 'statsChannelId', 'guideSig'];
 
 /** What changed for one server (and the characters it uses) between two copies of the state. */
 function diff(before, after, gid) {

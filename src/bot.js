@@ -145,6 +145,10 @@ async function run({ discord, game, state, log = console.log, dryRun = false, no
   // ------------------------------------------------ phase 3: nicknames + leaderboard
   for (const x of ctx) {
     try {
+      // Guide text changed (new bot version, channel renamed/added)? Edit the post once.
+      if (x.g.guideMessageId && JSON.stringify(guideBody(x.g, x.channels)) !== x.g.guideSig) {
+        await refreshGuide({ discord, g: x.g, channels: x.channels, dryRun, log, tag: x.tag });
+      }
       await updateGuild({ discord, state, botId, ...x, log, dryRun, now, summary, maxRenames: limits.renames });
     } catch (err) {
       summary.problems.push(`${x.gl.name}: ${err.message}`);
@@ -223,8 +227,10 @@ function guideBody(g, channels) {
 /** If a guide has been posted, update it in place (after channel / leaderboard settings change). */
 async function refreshGuide({ discord, g, channels, dryRun, log, tag }) {
   if (!g.guideChannelId || !g.guideMessageId || dryRun) return;
-  const r = await discord.edit(g.guideChannelId, g.guideMessageId, guideBody(g, channels));
+  const body = guideBody(g, channels);
+  const r = await discord.edit(g.guideChannelId, g.guideMessageId, body);
   if (!discord.ok(r)) log(`${tag}   ⚠️ couldn't update the guide post: HTTP ${r.status}`);
+  else g.guideSig = JSON.stringify(body);           // remembered so the timer only edits it when the text changes
 }
 
 /** Post a line in the admin log channel, if one is set. */
@@ -329,7 +335,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         let r = g.guideChannelId === chan && g.guideMessageId ? await discord.edit(chan, g.guideMessageId, body) : { status: 404 };
         if (r.status === 404 || r.status === 403) r = await discord.send(chan, body);
         if (!discord.ok(r)) return say(`❌ Couldn't post in <#${chan}> (HTTP ${r.status}). Give me Send Messages + Embed Links there.`, '❌');
-        g.guideChannelId = chan; g.guideMessageId = r.data.id;
+        g.guideChannelId = chan; g.guideMessageId = r.data.id; g.guideSig = JSON.stringify(body);
         return say(`✅ Guide posted in <#${chan}>.`, '✅');
       }
       return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log`, `stats` or `guide`.', '❌');
