@@ -243,6 +243,22 @@ async function handleInteraction(i, cmd, d, env) {
   }
 }
 
+/** Make the bot's username and display name match cfg.botName (the Developer Portal can't set the display name). */
+async function syncProfile(d) {
+  const { discord, store } = d;
+  if (!discord.me || !discord.updateMe) return true;
+  const me = await discord.me();
+  if (!discord.ok(me)) { await store.event('profile', `couldn't read the bot profile: HTTP ${me.status}`, d.now()); return false; }
+  const want = cfg.botName, u = me.data;
+  const patch = {};
+  if (u.username !== want) patch.username = want;
+  if (u.global_name && u.global_name !== want) patch.global_name = null;   // a display name hides the username everywhere
+  if (!Object.keys(patch).length) { await store.event('profile', `already "${want}"`, d.now()); return true; }
+  const r = await discord.updateMe(patch);
+  await store.event('profile', `was username "${u.username}", display name "${u.global_name || ''}" -> ${discord.ok(r) ? 'updated' : `HTTP ${r.status} ${JSON.stringify(r.data || {}).slice(0, 200)}`}`, d.now());
+  return discord.ok(r);
+}
+
 // ---------------------------------------------------------------- timer
 
 async function runCron(env, overrides) {
@@ -253,6 +269,7 @@ async function runCron(env, overrides) {
   try {
     const { state, maxOp } = await store.load();
     if (state.commandsVersion !== S.COMMANDS_VERSION && (await registerCommands(d, env))) state.commandsVersion = S.COMMANDS_VERSION;
+    if (cfg.botName && state.botName !== cfg.botName && (await syncProfile(d))) state.botName = cfg.botName;
     log(`===== AION 2 GS/CP bot (Cloudflare) ${new Date(t0).toISOString()} =====`);
     const s = await B.run({ discord, game, state, log, now: t0, limits: cfg.cloudflare.limits });
     await store.save(state, maxOp, d.now());

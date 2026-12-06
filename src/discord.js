@@ -35,6 +35,7 @@ function createDiscord(token, log = () => {}) {
   return {
     call, ok,
     me: () => call('GET', '/users/@me'),
+    updateMe: body => call('PATCH', '/users/@me', body),
     async guilds() {
       const out = []; let after = '0';
       for (;;) {
