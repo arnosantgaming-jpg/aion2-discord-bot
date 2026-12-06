@@ -29,6 +29,7 @@ const SCHEMA = [
   'CREATE TABLE IF NOT EXISTS ops (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL, at INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS lock (id INTEGER PRIMARY KEY CHECK (id = 1), until INTEGER NOT NULL, owner TEXT NOT NULL)',
   "INSERT OR IGNORE INTO lock (id, until, owner) VALUES (1, 0, '')",
+  'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, detail TEXT)',
 ];
 
 function createStore(db) {
@@ -64,6 +65,16 @@ function createStore(db) {
       const r = await db.prepare('UPDATE lock SET until = ?1, owner = ?2 WHERE id = 1 AND until < ?3').bind(now + ttlMs, owner, now).run();
       return r.meta.changes === 1;
     },
+    /** Short diagnostic log (last 200 entries): what requests came in and how they ended. */
+    async event(kind, detail, now) {
+      try {
+        await ensure();
+        await db.batch([
+          db.prepare('INSERT INTO events (at, kind, detail) VALUES (?1, ?2, ?3)').bind(now, kind, String(detail || '').slice(0, 500)),
+          db.prepare('DELETE FROM events WHERE id <= (SELECT MAX(id) - 200 FROM events)'),
+        ]);
+      } catch { /* logging must never break the bot */ }
+    },
     async unlock(owner) {
       await db.prepare('UPDATE lock SET until = 0 WHERE id = 1 AND owner = ?1').bind(owner).run();
     },
@@ -74,15 +85,40 @@ function createStore(db) {
 
 const fromHex = h => (/^[0-9a-f]+$/i.test(h || '') && h.length % 2 === 0 ? new Uint8Array(h.match(/../g).map(b => parseInt(b, 16))) : null);
 
-async function verify(publicKeyHex, sigHex, timestamp, body) {
+// Standard name first; older Workers runtimes only know the NODE-ED25519 spelling.
+const ALGOS = [{ name: 'Ed25519' }, { name: 'NODE-ED25519', namedCurve: 'NODE-ED25519' }];
+
+async function verify(publicKeyHex, sigHex, timestamp, body, log = () => {}) {
   const pk = fromHex(publicKeyHex), sig = fromHex(sigHex);
   if (!pk || !sig || !timestamp) return false;
-  try {
-    const key = await crypto.subtle.importKey('raw', pk, { name: 'Ed25519' }, false, ['verify']);
-    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, new TextEncoder().encode(timestamp + body));
-  } catch {
-    return false;
+  const data = new TextEncoder().encode(timestamp + body);
+  for (const algo of ALGOS) {
+    try {
+      const key = await crypto.subtle.importKey('raw', pk, algo, false, ['verify']);
+      return await crypto.subtle.verify(algo, key, sig, data);
+    } catch (err) {
+      log(`signature check with ${algo.name} failed: ${err.message}`);
+    }
   }
+  return false;
+}
+
+/** GET /selftest: checks this runtime can verify Discord signatures (no secrets involved). */
+async function selfTest() {
+  const out = {};
+  for (const algo of ALGOS) {
+    try {
+      const kp = await crypto.subtle.generateKey(algo, true, ['sign', 'verify']);
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+      const hex = [...raw].map(b => b.toString(16).padStart(2, '0')).join('');
+      const sig = new Uint8Array(await crypto.subtle.sign(algo, kp.privateKey, new TextEncoder().encode('1hello')));
+      const sigHex = [...sig].map(b => b.toString(16).padStart(2, '0')).join('');
+      out[algo.name] = { verifies: await verify(hex, sigHex, '1', 'hello'), rejectsTampered: !(await verify(hex, sigHex, '1', 'hellp')) };
+    } catch (err) {
+      out[algo.name] = { error: err.message };
+    }
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- shared
@@ -103,6 +139,7 @@ function deps(env, d = {}) {
 
 async function registerCommands(d, env) {
   const r = await d.discord.putCommands(env.DISCORD_APP_ID, S.COMMANDS);
+  await d.store.event('commands', d.discord.ok(r) ? `uploaded v${S.COMMANDS_VERSION}` : `upload failed: HTTP ${r.status}`, d.now());
   d.log(d.discord.ok(r) ? `Slash commands uploaded (v${S.COMMANDS_VERSION})` : `❌ Could not upload slash commands: HTTP ${r.status} ${(r.data && r.data.message) || ''}`);
   return d.discord.ok(r);
 }
@@ -112,13 +149,22 @@ const emptySummary = () => ({ guilds: 0, commands: 0, registered: 0, refreshed: 
 // ---------------------------------------------------------------- slash commands
 
 async function handleRequest(request, env, ctx, overrides) {
-  if (request.method !== 'POST') return new Response('AION 2 GS/CP bot is running.');
+  if (request.method !== 'POST') {
+    if (new URL(request.url).pathname === '/selftest') return json(await selfTest());
+    return new Response('AION 2 GS/CP bot is running.');
+  }
+  const d = deps(env, overrides);
   const body = await request.text();
-  const ok = await verify(env.DISCORD_PUBLIC_KEY, request.headers.get('x-signature-ed25519'), request.headers.get('x-signature-timestamp'), body);
-  if (!ok) return new Response('invalid request signature', { status: 401 });
+  const ok = await verify(env.DISCORD_PUBLIC_KEY, request.headers.get('x-signature-ed25519'), request.headers.get('x-signature-timestamp'), body, d.log);
+  if (!ok) {
+    d.log('Rejected a request with an invalid signature');
+    ctx.waitUntil(d.store.event('bad-signature', request.headers.get('x-signature-timestamp') ? 'signed, but not by this app' : 'no signature', d.now()));
+    return new Response('invalid request signature', { status: 401 });
+  }
 
   const i = JSON.parse(body);
-  const d = deps(env, overrides);
+  ctx.waitUntil(d.store.event(i.type === 1 ? 'ping' : 'interaction',
+    i.type === 1 ? 'Discord checked the endpoint URL' : `${(i.data && i.data.name) || '?'} ${JSON.stringify((i.data && i.data.options) || []).slice(0, 300)}`, d.now()));
   if (i.type === 1) {                                     // PING: Discord checking the URL when you save it
     ctx.waitUntil(registerCommands(d, env).catch(err => d.log('❌ ' + err.message)));
     return json({ type: 1 });
@@ -140,7 +186,10 @@ async function handleInteraction(i, cmd, d, env) {
   const say = async (text, _emoji, embeds) => {
     replied = true;
     const r = await discord.editOriginal(appId, i.token, { content: text || '', embeds: embeds || [], allowed_mentions: { parse: [] } });
-    if (!discord.ok(r)) log(`❌ reply failed: HTTP ${r.status}`);
+    if (!discord.ok(r)) {
+      log(`❌ reply failed: HTTP ${r.status}`);
+      await store.event('reply-failed', `HTTP ${r.status} ${(r.data && r.data.message) || ''}`, d.now());
+    }
   };
 
   try {
@@ -173,6 +222,7 @@ async function handleInteraction(i, cmd, d, env) {
     log(`${tag} /gscp ${cmd.type} by ${user.username}${summary.registered ? ' (registered)' : ''}${summary.renamed ? ', renamed' : ''}`);
   } catch (err) {
     log('❌ slash command error: ' + (err.stack || err));
+    await store.event('error', err.stack || String(err), d.now());
     if (!replied) await say('⚠️ Something went wrong. Please try again in a minute.');
   }
 }
@@ -190,6 +240,8 @@ async function runCron(env, overrides) {
     log(`===== AION 2 GS/CP bot (Cloudflare) ${new Date(t0).toISOString()} =====`);
     const s = await B.run({ discord, game, state, log, now: t0, limits: cfg.cloudflare.limits });
     await store.save(state, maxOp, d.now());
+    await store.event('timer', `${s.guilds} server(s), ${s.commands} typed command(s), ${s.refreshed} refreshed, ${s.renamed} renamed` +
+      (s.problems.length ? ` | problems: ${s.problems.join('; ')}` : ''), d.now());
     log(`===== DONE in ${((d.now() - t0) / 1000).toFixed(1)}s: ${s.guilds} server(s) | ${s.commands} command(s), ${s.registered} new | ` +
       `${s.refreshed} refreshed, ${s.held} held | ${s.renamed} renamed | ${s.leaderboards} leaderboard(s) =====`);
     return s;
