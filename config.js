@@ -9,7 +9,9 @@ module.exports = {
   // Channel names the bot looks for in each server (admins can override with commands).
   registerChannel: 'gscp-register',      // where members sign up and admins run commands
   leaderboardChannel: 'gscp-leaderboard', // where the live leaderboard message lives
-  statsChannel: 'gscp-stats',             // where /gscp stats share:True posts go
+  statsChannel: 'gscp-stats',
+  // /gscp-admin setup creates missing channels with these names, in this category.
+  setupNames: { category: '🏆 GS / CP', register: '📝・gscp-register', leaderboard: '🏆・gscp-leaderboard', stats: '📊・gscp-stats' },             // where /gscp stats share:True posts go
   // Older channel names that also work (servers set up before the !gscs -> !gscp rename).
   channelAliases: { 'gscp-register': ['gscs-register'], 'gscp-leaderboard': ['gscs-leaderboard'] },
 

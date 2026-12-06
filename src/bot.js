@@ -15,6 +15,9 @@ const byId = (a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1);
 const fmt = n => (L.isGood(n) ? n.toLocaleString('en-US') : '—');
 
 /** Channel by saved ID, else by name (or one of its older names from config.channelAliases). */
+const MANAGE_CHANNELS_HELP = "❌ I need the **Manage Channels** permission to create channels. Server Settings → Roles → my role → " +
+  'turn on **Manage Channels**, then run this again. (Or create #gscp-register, #gscp-leaderboard and #gscp-stats yourself; I find them by name.)';
+
 function findChannel(channels, id, name) {
   const aliases = (cfg.channelAliases && cfg.channelAliases[name]) || [];
   const bare = n => String(n || '').replace(/^[^a-z0-9]+/i, '');     // "📝・gscp-register" -> "gscp-register"
@@ -196,7 +199,7 @@ async function handleCommands({ discord, game, state, g, guild, reg, channels, b
       if (emoji) await discord.react(reg.id, m.id, emoji);
     };
     try {
-      await handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, dryRun });
+      await handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, botId, dryRun });
     } catch (err) {
       log(`${tag}   ⚠️ command from ${m.author.username} failed: ${err.message}`);
       await say('⚠️ Something went wrong handling that. Please try again later.', '⚠️');
@@ -241,7 +244,7 @@ async function postLog({ discord, g, channels, text, dryRun, log, tag }) {
   if (!discord.ok(r)) log(`${tag}   ❌ log channel: HTTP ${r.status} (bot needs Send Messages there)`);
 }
 
-async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant = false, dryRun = false }) {
+async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, botId = null, instant = false, dryRun = false }) {
   const p = cfg.prefix;
   const adminLog = text => postLog({ discord, g, channels, text, dryRun, log, tag });
   switch (cmd.type) {
@@ -339,6 +342,71 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         return say(`✅ Guide posted in <#${chan}>.`, '✅');
       }
       return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log`, `stats` or `guide`.', '❌');
+    }
+
+    case 'setup': {
+      if (!(await needAdmin({ discord, guild, m, say }))) return;
+      if (dryRun) return say('(dry run) would create the missing channels.');
+      const all = await discord.channels(guild.id);
+      if (!discord.ok(all)) return say(`⚠️ I can't read this server's channels (HTTP ${all.status}).`, '⚠️');
+      const N = cfg.setupNames;
+      const VIEW = 1n << 10n, SEND = 1n << 11n, EMBED = 1n << 14n, HISTORY = 1n << 16n, THREADS = (1n << 35n) | (1n << 36n) | (1n << 38n);
+      const readOnly = [
+        { id: guild.id, type: 0, allow: String(VIEW | HISTORY), deny: String(SEND | THREADS) },            // @everyone reads
+        ...(botId ? [{ id: botId, type: 1, allow: String(VIEW | SEND | EMBED | HISTORY), deny: '0' }] : []), // the bot posts
+      ];
+      const want = [
+        { key: 'register', field: 'registerChannelId', cfgName: cfg.registerChannel, name: N.register,
+          topic: 'Sign up with /gscp register · see your stats with /gscp stats' },
+        { key: 'leaderboard', field: 'leaderboardChannelId', cfgName: cfg.leaderboardChannel, name: N.leaderboard,
+          topic: 'Live GS / CP leaderboard, ranked by Combat Power · updates by itself', readOnly: true },
+        { key: 'stats', field: 'statsChannelId', cfgName: cfg.statsChannel, name: N.stats,
+          topic: 'Stats people share with /gscp stats share:True', readOnly: true },
+      ];
+      const text = all.data.filter(c => TEXT_CHANNELS.has(c.type));
+      const found = want.map(w => findChannel(text, g[w.field], w.cfgName));
+      // New channels go next to the existing ones; with none yet, into a (new) GS / CP category.
+      let parent = (found.find(Boolean) || {}).parent_id || null;
+      const bare = n => String(n || '').replace(/^[^a-z0-9]+/i, '').toLowerCase();
+      if (!found.some(Boolean)) {
+        const cat = all.data.find(c => c.type === 4 && bare(c.name) === bare(N.category));
+        if (cat) parent = cat.id;
+        else {
+          const r = await discord.createChannel(guild.id, { name: N.category, type: 4 });
+          if (r.status === 403) return say(MANAGE_CHANNELS_HELP, '❌');
+          if (discord.ok(r)) parent = r.data.id;
+        }
+      }
+      const made = [], kept = [], openToAll = [];
+      for (let i = 0; i < want.length; i++) {
+        const w = want[i];
+        let ch = found[i];
+        if (ch) { kept.push(ch.id); }
+        else {
+          const body = { name: w.name, type: 0, topic: w.topic, ...(parent ? { parent_id: parent } : {}) };
+          let r = await discord.createChannel(guild.id, w.readOnly ? { ...body, permission_overwrites: readOnly } : body);
+          if (r.status === 403 && w.readOnly) { r = await discord.createChannel(guild.id, body); if (discord.ok(r)) openToAll.push(r.data.id); }
+          if (r.status === 403) return say(MANAGE_CHANNELS_HELP + (made.length ? `\nCreated so far: ${made.map(id => `<#${id}>`).join(', ')}` : ''), '❌');
+          if (!discord.ok(r)) return say(`⚠️ Couldn't create #${w.name} (HTTP ${r.status}). Try again in a minute.`, '⚠️');
+          ch = r.data; made.push(ch.id); channels.push(ch);
+        }
+        if (w.key === 'leaderboard' && g.leaderboardChannelId !== ch.id) { g.leaderboardChannelId = ch.id; g.leaderboardMessageId = null; }
+        else g[w.field] = ch.id;
+      }
+      g.settings.leaderboard = true;
+      // The how-to guide goes at the top of the register channel if there isn't one yet.
+      let guideNote = '';
+      if (!g.guideMessageId) {
+        const r = await discord.send(g.registerChannelId, guideBody(g, channels));
+        if (discord.ok(r)) { g.guideChannelId = g.registerChannelId; g.guideMessageId = r.data.id; g.guideSig = JSON.stringify(guideBody(g, channels)); guideNote = `\n📖 Posted the how-to guide in <#${g.registerChannelId}>.`; }
+      } else await refreshGuide({ discord, g, channels, dryRun, log, tag });
+      log(`${tag}   setup: created ${made.length}, kept ${kept.length}`);
+      return say([
+        made.length ? `✅ Created ${made.map(id => `<#${id}>`).join(', ')}.` : '✅ All channels already exist.',
+        kept.length ? `Using ${kept.map(id => `<#${id}>`).join(', ')}.` : '',
+        openToAll.length ? `⚠️ I couldn't make ${openToAll.map(id => `<#${id}>`).join(', ')} read-only; set that in the channel's permissions if you want.` : '',
+        'The leaderboard is on and appears in a moment.' + guideNote,
+      ].filter(Boolean).join('\n'), '✅');
     }
 
     case 'stats': {

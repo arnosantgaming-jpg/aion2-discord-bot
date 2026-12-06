@@ -5,7 +5,7 @@ const L = require('../src/lib');
 let seq = 1000n;
 const nextId = () => String(++seq);
 
-function fakeDiscord({ guilds, noMemberList = false }) {
+function fakeDiscord({ guilds, noMemberList = false, noManageChannels = false }) {
   const sent = [], replies = [], reactions = [], renames = [], edits = [], interactionReplies = [], commandUploads = [];
   const g = id => guilds.find(x => x.id === id);
   const ok = r => r.status >= 200 && r.status < 300;
@@ -14,7 +14,13 @@ function fakeDiscord({ guilds, noMemberList = false }) {
     async me() { return { status: 200, data: { id: '100000000000000000', username: 'GS/CP Tracker' } }; },
     async guilds() { return guilds.map(x => ({ id: x.id, name: x.name })); },
     async guild(id) { const x = g(id); return { status: 200, data: { id, name: x.name, owner_id: x.owner, roles: x.roles } }; },
-    async channels(id) { return { status: 200, data: g(id).channels.map(c => ({ id: c.id, name: c.name, type: 0 })) }; },
+    async channels(id) { return { status: 200, data: g(id).channels.map(c => ({ id: c.id, name: c.name, type: c.type || 0, parent_id: c.parent_id || null })) }; },
+    async createChannel(gid, body) {
+      if (noManageChannels) return { status: 403, data: { message: 'Missing Permissions' } };
+      const c = { id: nextId(), name: body.name, type: body.type || 0, parent_id: body.parent_id || null, topic: body.topic, overwrites: body.permission_overwrites, messages: [] };
+      g(gid).channels.push(c);
+      return { status: 201, data: c };
+    },
     async member(gid, uid) {
       const m = g(gid).members[uid];
       return m ? { status: 200, data: { user: { id: uid, username: m.username }, nick: m.nick || null, roles: m.roles || [] } } : { status: 404, data: { message: 'Unknown Member' } };

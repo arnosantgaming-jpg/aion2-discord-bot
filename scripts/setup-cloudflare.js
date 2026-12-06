@@ -19,8 +19,8 @@ const TOML = path.join(ROOT, 'wrangler.toml');
 const DB_NAME = 'aion2-gscp';
 const YES = process.argv.includes('--yes');
 const WIN = process.platform === 'win32';
-// Manage Nicknames, View Channel, Send Messages, Embed Links, Read History, Add Reactions
-const PERMISSIONS = '134302784';
+// Manage Nicknames, Manage Channels (for /gscp-admin setup), View Channel, Send Messages, Embed Links, Read History, Add Reactions
+const PERMISSIONS = '134302800';
 
 const c = (code, s) => (process.stdout.isTTY ? `\x1b[${code}m${s}\x1b[0m` : s);
 const step = s => console.log('\n' + c('1;33', '▶ ' + s));

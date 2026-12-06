@@ -9,7 +9,7 @@ const L = require('./lib');
 const { SECTIONS } = require('./statscard');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 7;
+const COMMANDS_VERSION = 8;
 const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;
@@ -47,6 +47,7 @@ const COMMANDS = [{
   default_member_permissions: MANAGE_GUILD,   // hidden from members without Manage Server
   options: [
     { type: SUB, name: 'settings', description: "Show this server's settings" },
+    { type: SUB, name: 'setup', description: 'Create any missing GS/CP channels (register, leaderboard, stats) and post the guide' },
     {
       type: SUB, name: 'register', description: 'Register a character for another member',
       options: [{ type: USER, name: 'member', description: 'Member to register', required: true }, REGION, SERVER, IGN],
@@ -111,6 +112,7 @@ function toCommand(data) {
       return { cmd, ephemeral: true };   // shared cards are posted as a separate message
     }
     case 'settings': return { cmd: { type: 'settings' }, ephemeral: true };
+    case 'setup': return { cmd: { type: 'setup' }, ephemeral: true };
     case 'help': return { cmd: { type: 'slash-help' }, ephemeral: true };
     case 'set': {
       const s = (sub.options || [])[0] || {};
@@ -155,6 +157,7 @@ function slashHelpEmbed(registerChannelId, admin = false) {
         l('/gscp remove', 'Unregister yourself.'),
       ].join('\n\n') },
       ...(admin ? [{ name: '🛠️ Admins — /gscp-admin (only Manage Server can see it)', value: [
+        l('/gscp-admin setup', 'Create any missing channels (register, leaderboard, stats) and post the guide.'),
         l('/gscp-admin settings', "This server's settings."),
         l('/gscp-admin register member region server ign', 'Register a character for someone else.'),
         l('/gscp-admin set nicknames enabled', 'Rename members to IGN | GS | CP, or stop.'),

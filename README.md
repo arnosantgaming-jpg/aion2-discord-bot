@@ -27,7 +27,7 @@ Data lives in a free Cloudflare D1 database (tables are created automatically).
 
 **Slash commands:** members: `/gscp register` (region, server, IGN) · `/gscp stats` (section, member, share) · `/gscp remove` · `/gscp help`.
 `/gscp stats` sections: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles; `share` posts the card in the stats channel.
-Admins: `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|stats-channel|guide-channel` ·
+Admins: `/gscp-admin setup` (create missing channels) · `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|stats-channel|guide-channel` ·
 `/gscp-admin remove member`. `/gscp-admin` is only visible to members with **Manage Server** (change who can use it in
 Server Settings → Integrations → GS/CP Tracker), and the bot checks the permission again either way.
 Replies are only visible to the person who ran the command. `log-channel` posts who registered or left in an
@@ -79,12 +79,13 @@ bunx wrangler deploy                      # prints https://aion2-gscp-bot.<you>.
 bunx wrangler secret put DISCORD_TOKEN    # paste the bot token
 ```
 Then set the Interactions Endpoint URL and invite the bot as in step 7 above.
-Invite link: `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=134302784`
+Invite link: `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=134302800`
 </details>
 
 ### First steps in Discord
 
-1. `/gscp-admin set guide-channel` — posts the how-to-use guide (kept up to date automatically).
+1. `/gscp-admin setup` — creates the missing channels, turns the leaderboard on and posts the guide.
+   (Or `/gscp-admin set guide-channel` to put the guide somewhere else; it's kept up to date automatically.)
 2. Optional: `/gscp-admin set leaderboard`, `log-channel` (who registered), `stats-channel` (where shared stats go).
    Channels named `gscp-register`, `gscp-leaderboard` and `gscp-stats` are found automatically, with or
    without an emoji in front (e.g. `📊・gscp-stats`).
@@ -128,10 +129,13 @@ Anyone with **Manage Server** can run these in #gscp-register:
 ### Adding the bot to your server
 
 1. Open the bot's invite link (from whoever runs the bot) and pick your server.
-2. Create two text channels: **#gscp-register** and **#gscp-leaderboard**.
-3. **Server Settings → Roles**: drag the bot's role **above** your members' roles
+2. **Server Settings → Roles**: drag the bot's role **above** your members' roles
    (Discord only lets a bot rename people below it; it can never rename the server owner).
-4. Post `!gscp commands` in #gscp-register. The bot answers on its next run with every command and an example of each.
+3. Run **`/gscp-admin setup`**. The bot creates whatever is missing — 📝・gscp-register, 🏆・gscp-leaderboard
+   (read-only) and 📊・gscp-stats (read-only) in a "🏆 GS / CP" category — turns the leaderboard on and posts the
+   how-to guide. Channels you already have (with or without an emoji in front of the name) are kept.
+   This needs the **Manage Channels** permission (included in the invite link; for an older invite, turn it on
+   for the bot's role). You can also create the channels yourself instead.
 
 ---
 
@@ -147,7 +151,7 @@ Anyone with **Manage Server** can run these in #gscp-register:
 3. **General Information** → copy the **Application ID**.
 4. Your invite link (replace `APP_ID`):
    ```
-   https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot&permissions=134302784
+   https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=134302800
    ```
    Permissions: View Channels, Send Messages, Embed Links, Read Message History, Add Reactions, Manage Nicknames.
 

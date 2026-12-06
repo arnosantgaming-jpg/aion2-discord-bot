@@ -436,3 +436,43 @@ test('timer edits the guide post once when its text changes (e.g. a stats channe
   await app.runCron(env, w.over);
   assert.equal(guideEdits(), 1, 'not again');
 });
+
+test('/gscp-admin setup creates only the missing channels, read-only where it should, and posts the guide', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.guild.channels.splice(1, 1);                       // no leaderboard channel; register (C1) exists, no stats
+  const setup = () => interaction(ADMIN, { name: 'gscp-admin', options: [{ type: 1, name: 'setup' }] }, { roles: ['R_OFFICER'] });
+
+  await send(w, env, kp, interaction(MEMBER, { name: 'gscp-admin', options: [{ type: 1, name: 'setup' }] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Manage Server/, 'members cannot');
+
+  await send(w, env, kp, setup());
+  const reply = w.discord.interactionReplies.pop().body.content;
+  assert.match(reply, /Created <#\d+>, <#\d+>/);
+  assert.match(reply, /Using <#C1>/);
+  const names = w.guild.channels.map(c => c.name);
+  assert.ok(names.includes('🏆・gscp-leaderboard') && names.includes('📊・gscp-stats'), names.join());
+  assert.ok(!names.includes('🏆 GS / CP'), 'joins the existing channels instead of making a category');
+  const lb = w.guild.channels.find(c => c.name === '🏆・gscp-leaderboard');
+  assert.equal(lb.overwrites[0].deny !== '0', true, 'members cannot post in the leaderboard');
+  assert.ok(lb.overwrites.some(o => o.id === BOT), 'the bot can');
+  assert.ok(w.discord.sent.some(x => x.cid === 'C1' && x.body.embeds[0].title.includes('How to use')), 'guide posted in register');
+
+  const { state } = await w.store.load();
+  assert.equal(state.guilds.G1.leaderboardChannelId, lb.id);
+  assert.ok(state.guilds.G1.statsChannelId);
+
+  const before = w.guild.channels.length;
+  await send(w, env, kp, setup());
+  assert.match(w.discord.interactionReplies.pop().body.content, /All channels already exist/);
+  assert.equal(w.guild.channels.length, before, 'second run creates nothing');
+});
+
+test('/gscp-admin setup without Manage Channels explains what to do', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.discord = Object.assign(w.discord, { createChannel: async () => ({ status: 403, data: { message: 'Missing Permissions' } }) });
+  w.guild.channels.length = 0;
+  await send(w, env, kp, interaction(OWNER, { name: 'gscp-admin', options: [{ type: 1, name: 'setup' }] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Manage Channels/);
+});

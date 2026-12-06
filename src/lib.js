@@ -163,6 +163,7 @@ function parseCommand(content, { prefix, botId, regions }) {
   if (head === 'help') return { type: 'help' };
   if (head === 'commands' || head === 'cmds' || head === 'list') return { type: 'commands' };
   if (head === 'settings') return { type: 'settings' };
+  if (head === 'setup') return { type: 'setup' };
   if (head === 'stats') {
     // !gscp stats [section] [@member], in any order
     const out = { type: 'stats' };

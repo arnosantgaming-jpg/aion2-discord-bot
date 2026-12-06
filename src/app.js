@@ -226,9 +226,9 @@ async function handleInteraction(i, cmd, d, env) {
     const m = { id: i.id, author: user, member: i.member, channelId: i.channel_id };
     const summary = emptySummary();
 
-    await B.handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant: true });
+    await B.handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, botId: appId, instant: true });
 
-    if (cmd.type === 'register' || cmd.type === 'remove' || cmd.type === 'set') {
+    if (cmd.type === 'register' || cmd.type === 'remove' || cmd.type === 'set' || cmd.type === 'setup') {
       // The bot user's ID is the application ID.
       await B.updateGuild({ discord, state, botId: appId, gl: { id: gid, name: guild.name || gid }, g, guild, find, tag, log,
         dryRun: false, now, summary, only: new Set([user.id, cmd.target].filter(Boolean)), maxRenames: 2 });
