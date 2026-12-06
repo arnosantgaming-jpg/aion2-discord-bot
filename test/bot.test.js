@@ -12,8 +12,8 @@ const OWNER = { id: '999999999999999999', username: 'boss' };
 const quiet = () => {};
 
 function world() {
-  const reg = { id: 'C1', name: 'gscs-register', messages: [] };
-  const lb = { id: 'C2', name: 'gscs-leaderboard', messages: [] };
+  const reg = { id: 'C1', name: 'gscp-register', messages: [] };
+  const lb = { id: 'C2', name: 'gscp-leaderboard', messages: [] };
   const guild = {
     id: 'G1', name: 'Kopitiam', owner: OWNER.id,
     roles: [
@@ -44,10 +44,10 @@ test('members register, get renamed, and a leaderboard is posted then edited', a
   const w = world();
   const state = State.empty();
   w.reg.messages.push(
-    msg(ADMIN, '!gscs as siel Arno'),
-    msg(MEMBER, '!gscs AS Siel zen'),                 // case-insensitive region/server
+    msg(ADMIN, '!gscp as siel Arno'),
+    msg(MEMBER, '!gscp AS Siel zen'),                 // case-insensitive region/server
     msg(OTHER, 'hello everyone'),                      // ignored
-    msg(OWNER, '!gscs as siel Boss'),
+    msg(OWNER, '!gscp as siel Boss'),
   );
   const s1 = await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
   assert.equal(s1.registered, 3);
@@ -77,12 +77,12 @@ test('bad input, unknown characters and duplicate claims get clear replies', asy
   const w = world();
   const state = State.empty();
   w.reg.messages.push(
-    msg(MEMBER, '!gscs siel Zen'),                   // missing region
-    msg(MEMBER, '!gscs xx siel Zen'),                // bad region
-    msg(MEMBER, '!gscs as siel Zenn'),               // not found
-    msg(ADMIN, '!gscs as siel Arno'),
-    msg(MEMBER, '!gscs as siel arno'),               // someone else's character
-    msg(MEMBER, '!gscs help'),
+    msg(MEMBER, '!gscp siel Zen'),                   // missing region
+    msg(MEMBER, '!gscp xx siel Zen'),                // bad region
+    msg(MEMBER, '!gscp as siel Zenn'),               // not found
+    msg(ADMIN, '!gscp as siel Arno'),
+    msg(MEMBER, '!gscp as siel arno'),               // someone else's character
+    msg(MEMBER, '!gscp help'),
   );
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
   const r = w.discord.replies.map(x => x.content);
@@ -99,11 +99,11 @@ test('admin settings: only Manage Server can change them; nicknames off stops re
   const w = world();
   const state = State.empty();
   w.reg.messages.push(
-    msg(MEMBER, '!gscs set nicknames off'),          // not admin
-    msg(ADMIN, '!gscs set nicknames off'),           // officer has Manage Server
-    msg(ADMIN, '!gscs set format {ign} [{cpk}]'),
-    msg(MEMBER, '!gscs as siel Zen'),
-    msg(MEMBER, '!gscs settings'),
+    msg(MEMBER, '!gscp set nicknames off'),          // not admin
+    msg(ADMIN, '!gscp set nicknames off'),           // officer has Manage Server
+    msg(ADMIN, '!gscp set format {ign} [{cpk}]'),
+    msg(MEMBER, '!gscp as siel Zen'),
+    msg(MEMBER, '!gscp settings'),
   );
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
   const r = w.discord.replies.map(x => x.content);
@@ -113,7 +113,7 @@ test('admin settings: only Manage Server can change them; nicknames off stops re
   assert.match(r[4], /Nicknames: \*\*off\*\*/);
   assert.equal(w.discord.renames.length, 0);
 
-  w.reg.messages.push(msg(ADMIN, '!gscs set nicknames on'));
+  w.reg.messages.push(msg(ADMIN, '!gscp set nicknames on'));
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 + 1 });
   assert.equal(w.guild.members['222222222222222222'].nick, 'Zen [76.1k]', 'custom format used');
 });
@@ -121,12 +121,12 @@ test('admin settings: only Manage Server can change them; nicknames off stops re
 test('remove: self, admin removing others, and members who left the server', async () => {
   const w = world();
   const state = State.empty();
-  w.reg.messages.push(msg(ADMIN, '!gscs as siel Arno'), msg(MEMBER, '!gscs as siel Zen'), msg(OTHER, '!gscs as siel Yam'));
+  w.reg.messages.push(msg(ADMIN, '!gscp as siel Arno'), msg(MEMBER, '!gscp as siel Zen'), msg(OTHER, '!gscp as siel Yam'));
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
   assert.equal(Object.keys(state.guilds.G1.members).length, 3);
 
-  w.reg.messages.push(msg(MEMBER, '!gscs remove <@333333333333333333>'), msg(ADMIN, '!gscs remove <@333333333333333333>'),
-    msg(MEMBER, '!gscs remove'), msg(MEMBER, '!gscs remove @yam'));
+  w.reg.messages.push(msg(MEMBER, '!gscp remove <@333333333333333333>'), msg(ADMIN, '!gscp remove <@333333333333333333>'),
+    msg(MEMBER, '!gscp remove'), msg(MEMBER, '!gscp remove @yam'));
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 + 1 });
   const r = w.discord.replies.slice(-4).map(x => x.content);
   assert.match(r[0], /Only members with/);
@@ -144,7 +144,7 @@ test('remove: self, admin removing others, and members who left the server', asy
 test('battleground boost is held, then discarded when it ends', async () => {
   const w = world();
   const state = State.empty();
-  w.reg.messages.push(msg(ADMIN, '!gscs as siel Arno'));
+  w.reg.messages.push(msg(ADMIN, '!gscp as siel Arno'));
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 });
 
   w.game.chars['as|siel|arno'].cp = 300000;           // in a battleground
@@ -162,7 +162,7 @@ test('battleground boost is held, then discarded when it ends', async () => {
 test('dry run changes nothing in Discord', async () => {
   const w = world();
   const state = State.empty();
-  w.reg.messages.push(msg(ADMIN, '!gscs as siel Arno'));
+  w.reg.messages.push(msg(ADMIN, '!gscp as siel Arno'));
   await run({ discord: w.discord, game: w.game, state, log: quiet, dryRun: true, now: 1e12 });
   assert.equal(w.discord.replies.length + w.discord.renames.length + w.discord.sent.length + w.discord.reactions.length, 0);
 });
@@ -175,9 +175,9 @@ test('a server without the register channel is skipped without errors', async ()
   assert.equal(s.commands, 0);
 });
 
-test('!gscs commands shows every command with examples', async () => {
+test('!gscp commands shows every command with examples', async () => {
   const w = world();
-  w.reg.messages.push(msg(MEMBER, '!gscs commands'), msg(MEMBER, '!gscs cmds'), msg(MEMBER, '!gscs help'));
+  w.reg.messages.push(msg(MEMBER, '!gscp commands'), msg(MEMBER, '!gscp cmds'), msg(MEMBER, '!gscp help'));
   await run({ discord: w.discord, game: w.game, state: State.empty(), log: quiet, now: 1e12 });
   const [a, b, h] = w.discord.replies;
   assert.equal(a.content, null);
@@ -185,11 +185,11 @@ test('!gscs commands shows every command with examples', async () => {
   assert.match(e.title, /all commands/);
   assert.match(e.description, /<#C1>/, 'points at the register channel');
   const all = e.fields.map(f => f.value).join('\n');
-  for (const ex of ['!gscs as siel Arno', '!gscs remove', '!gscs settings', '!gscs set nicknames on',
-    '!gscs set leaderboard #rankings', '!gscs set format {ign} [{cpk}]', '!gscs set register #sign-ups', '!gscs remove @Zen']) {
+  for (const ex of ['!gscp as siel Arno', '!gscp remove', '!gscp settings', '!gscp set nicknames on',
+    '!gscp set leaderboard #rankings', '!gscp set format {ign} [{cpk}]', '!gscp set register #sign-ups', '!gscp remove @Zen']) {
     assert.ok(all.includes('e.g. `' + ex + '`'), 'example for ' + ex);
   }
   for (const f of e.fields) assert.ok(f.value.length <= 1024, f.name + ' within Discord field limit');
-  assert.ok(b.embeds, '!gscs cmds works too');
-  assert.match(h.content, /!gscs commands/, 'help points to the full list');
+  assert.ok(b.embeds, '!gscp cmds works too');
+  assert.match(h.content, /!gscp commands/, 'help points to the full list');
 });

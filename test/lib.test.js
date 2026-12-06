@@ -8,20 +8,20 @@ const L = require('../src/lib');
 const State = require('../src/state');
 const cfg = require('../config');
 
-const P = { prefix: '!gscs', botId: 'BOT', regions: cfg.regions };
+const P = { prefix: '!gscp', botId: 'BOT', regions: cfg.regions };
 
 test('parseCommand', () => {
-  assert.deepEqual(L.parseCommand('!gscs as siel Arno', P), { type: 'register', region: 'as', server: 'siel', ign: 'Arno' });
-  assert.deepEqual(L.parseCommand('!GSCS Asia SIEL Arno', P), { type: 'register', region: 'as', server: 'siel', ign: 'Arno' });
+  assert.deepEqual(L.parseCommand('!gscp as siel Arno', P), { type: 'register', region: 'as', server: 'siel', ign: 'Arno' });
+  assert.deepEqual(L.parseCommand('!GSCP Asia SIEL Arno', P), { type: 'register', region: 'as', server: 'siel', ign: 'Arno' });
   assert.deepEqual(L.parseCommand('<@BOT> na-west siel Ace', P), { type: 'register', region: 'naw', server: 'siel', ign: 'Ace' });
-  assert.deepEqual(L.parseCommand('!gscs remove <@!123>', P), { type: 'remove', target: '123' });
-  assert.deepEqual(L.parseCommand('!gscs set leaderboard <#55>', P), { type: 'set', key: 'leaderboard', value: '<#55>' });
-  assert.equal(L.parseCommand('hello !gscs', P), null);
-  assert.equal(L.parseCommand('!gscs', P).type, 'help');
-  assert.equal(L.parseCommand('!gscs commands', P).type, 'commands');
-  assert.equal(L.parseCommand('!gscs LIST', P).type, 'commands');
-  assert.equal(L.parseCommand('!gscs xx siel A', P).type, 'error');
-  assert.equal(L.parseCommand('!gscs as si3l A', P).type, 'error');
+  assert.deepEqual(L.parseCommand('!gscp remove <@!123>', P), { type: 'remove', target: '123' });
+  assert.deepEqual(L.parseCommand('!gscp set leaderboard <#55>', P), { type: 'set', key: 'leaderboard', value: '<#55>' });
+  assert.equal(L.parseCommand('hello !gscp', P), null);
+  assert.equal(L.parseCommand('!gscp', P).type, 'help');
+  assert.equal(L.parseCommand('!gscp commands', P).type, 'commands');
+  assert.equal(L.parseCommand('!gscp LIST', P).type, 'commands');
+  assert.equal(L.parseCommand('!gscp xx siel A', P).type, 'error');
+  assert.equal(L.parseCommand('!gscp as si3l A', P).type, 'error');
 });
 
 test('buildNick keeps within 32 characters', () => {

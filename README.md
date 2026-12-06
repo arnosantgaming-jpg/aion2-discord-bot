@@ -15,15 +15,15 @@ Members register their main character with one message; the bot keeps their **ni
 
 ## For members
 
-In the **#gscs-register** channel:
+In the **#gscp-register** channel:
 
 | Message | What it does |
 |---|---|
-| `!gscs <region> <server> <IGN>` | Register (or change) your main, e.g. `!gscs as siel Arno` |
-| `!gscs remove` | Unregister yourself |
-| `!gscs settings` | Show this server's settings |
-| `!gscs commands` | Show every command with examples (also `!gscs cmds` / `!gscs list`) |
-| `!gscs help` | Short help |
+| `!gscp <region> <server> <IGN>` | Register (or change) your main, e.g. `!gscp as siel Arno` |
+| `!gscp remove` | Unregister yourself |
+| `!gscp settings` | Show this server's settings |
+| `!gscp commands` | Show every command with examples (also `!gscp cmds` / `!gscp list`) |
+| `!gscp help` | Short help |
 
 Regions: `as` (Asia), `eu` (Europe), `nae` (NA East), `naw` (NA West). IGN capitals matter.
 The bot replies ✅ with your GS/CP (or ❌ with the reason). Your nickname becomes e.g.
@@ -31,24 +31,24 @@ The bot replies ✅ with your GS/CP (or ❌ with the reason). Your nickname beco
 
 ## For server admins
 
-Anyone with **Manage Server** can run these in #gscs-register:
+Anyone with **Manage Server** can run these in #gscp-register:
 
 | Message | What it does |
 |---|---|
-| `!gscs set nicknames on` / `off` | Rename members to IGN + GS + CP, or stop |
-| `!gscs set leaderboard on` / `off` | Show or stop the live leaderboard |
-| `!gscs set leaderboard #channel` | Post the leaderboard in another channel |
-| `!gscs set format {ign} [{cpk}]` | Custom nickname format (`{ign}` `{gs}` `{cp}` `{cpk}`), or `default` |
-| `!gscs set register #channel` | Read sign-ups from another channel |
-| `!gscs remove @member` | Remove someone's registration |
+| `!gscp set nicknames on` / `off` | Rename members to IGN + GS + CP, or stop |
+| `!gscp set leaderboard on` / `off` | Show or stop the live leaderboard |
+| `!gscp set leaderboard #channel` | Post the leaderboard in another channel |
+| `!gscp set format {ign} [{cpk}]` | Custom nickname format (`{ign}` `{gs}` `{cp}` `{cpk}`), or `default` |
+| `!gscp set register #channel` | Read sign-ups from another channel |
+| `!gscp remove @member` | Remove someone's registration |
 
 ### Adding the bot to your server
 
 1. Open the bot's invite link (from whoever runs the bot) and pick your server.
-2. Create two text channels: **#gscs-register** and **#gscs-leaderboard**.
+2. Create two text channels: **#gscp-register** and **#gscp-leaderboard**.
 3. **Server Settings → Roles**: drag the bot's role **above** your members' roles
    (Discord only lets a bot rename people below it; it can never rename the server owner).
-4. Post `!gscs commands` in #gscs-register. The bot answers on its next run with every command and an example of each.
+4. Post `!gscp commands` in #gscp-register. The bot answers on its next run with every command and an example of each.
 
 ---
 
@@ -59,7 +59,7 @@ Anyone with **Manage Server** can run these in #gscs-register:
 1. <https://discord.com/developers/applications> → **New Application** → name it.
 2. **Bot** page:
    - **Reset Token** → copy it (shown once; keep it private).
-   - Turn on **Message Content Intent** → **Save**. (Needed to read `!gscs` messages.
+   - Turn on **Message Content Intent** → **Save**. (Needed to read `!gscp` messages.
      Members can also mention the bot instead, e.g. `@GS Tracker as siel Arno`, which works without it.)
 3. **General Information** → copy the **Application ID**.
 4. Your invite link (replace `APP_ID`):
@@ -98,7 +98,7 @@ deleting the `state` branch.
 ## How it works
 
 Every run:
-1. For each server, reads new messages in #gscs-register and handles `!gscs` commands.
+1. For each server, reads new messages in #gscp-register and handles `!gscp` commands.
 2. Refreshes every registered character's GS/CP from NCSOFT (looked up once via Shugo.gg, then cached).
 3. Updates nicknames (if on) and edits the leaderboard message (if on).
 4. Saves its memory, encrypted, to the `state` branch (always a single commit).
@@ -123,7 +123,7 @@ Every run:
 | `Discord rejected the bot token` | Re-copy the token into `DISCORD_TOKEN` |
 | `Missing secret(s)` | Add `DISCORD_TOKEN` and `STATE_KEY` |
 | `Could not decrypt … wrong STATE_KEY?` | Put back the original `STATE_KEY` (or delete the `state` branch to start over) |
-| `no #gscs-register channel yet` | Create the channel, or `!gscs set register #channel` |
+| `no #gscp-register channel yet` | Create the channel, or `!gscp set register #channel` |
 | `messages arrive with no text` | Turn on **Message Content Intent** (setup step 1.2) |
 | `can't read #…` | Give the bot View Channel + Read Message History in that channel |
 | `can't rename … (role above bot)` | Move the bot's role higher in Server Settings → Roles |

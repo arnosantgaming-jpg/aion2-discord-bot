@@ -1,7 +1,7 @@
 'use strict';
 /**
  * One run of the bot (called every ~15 minutes by GitHub Actions):
- *   1. For every server: read new messages in the register channel and handle !gscs commands.
+ *   1. For every server: read new messages in the register channel and handle !gscp commands.
  *   2. Refresh GS/CP for every registered character (once per character, shared by all servers),
  *      with the battleground filter.
  *   3. For every server: update nicknames and the live leaderboard message.
@@ -353,7 +353,8 @@ async function updateGuild({ discord, state, botId, gl, g, guild, find, tag, log
   const body = { embeds: leaderboardEmbeds(rows, gl.name, now), allowed_mentions: { parse: [] } };
   if (dryRun) { log(`${tag}   (dry run) leaderboard with ${rows.length} member(s) in #${ch.name}`); return; }
   let r = g.leaderboardMessageId ? await discord.edit(ch.id, g.leaderboardMessageId, body) : { status: 404 };
-  if (r.status === 404) {
+  // 404: message deleted. 403: posted by a different bot (e.g. after switching bot accounts). Post a new one.
+  if (r.status === 404 || r.status === 403) {
     r = await discord.send(ch.id, body);
     if (discord.ok(r)) g.leaderboardMessageId = r.data.id;
   }

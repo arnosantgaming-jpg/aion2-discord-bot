@@ -7,7 +7,7 @@ copy of the bot.
 
 ## What the bot stores
 
-When you register with `!gscs`, the bot saves:
+When you register with `!gscp`, the bot saves:
 
 - your Discord user ID and the server ID you registered in;
 - the region, game server and character name (IGN) you entered;
@@ -30,15 +30,15 @@ character information (NCSOFT's character site, located via Shugo.gg).
 
 ## What the bot reads
 
-The bot reads messages only in the channel set up for sign-ups (#gscs-register by default), and only
-acts on messages starting with `!gscs` or mentioning the bot. It reads member info (roles, nickname) only
+The bot reads messages only in the channel set up for sign-ups (#gscp-register by default), and only
+acts on messages starting with `!gscp` or mentioning the bot. It reads member info (roles, nickname) only
 for registered members, to rename them.
 
 ## Removing your data
 
-- Post `!gscs remove` to delete your registration.
+- Post `!gscp remove` to delete your registration.
 - If you leave the server, your registration is deleted automatically on the next run.
-- Server admins can remove any registration with `!gscs remove @member`.
+- Server admins can remove any registration with `!gscp remove @member`.
 - If the bot is removed from a server, contact the bot operator to delete that server's data.
 
 ## Contact

@@ -1,14 +1,14 @@
 // =====================================================================
 //  Bot-wide defaults. Most things are changed per server with
-//  "!gscs set ..." commands in Discord, so you rarely need to edit this.
+//  "!gscp set ..." commands in Discord, so you rarely need to edit this.
 // =====================================================================
 
 module.exports = {
-  prefix: '!gscs',
+  prefix: '!gscp',
 
   // Channel names the bot looks for in each server (admins can override with commands).
-  registerChannel: 'gscs-register',      // where members sign up and admins run commands
-  leaderboardChannel: 'gscs-leaderboard', // where the live leaderboard message lives
+  registerChannel: 'gscp-register',      // where members sign up and admins run commands
+  leaderboardChannel: 'gscp-leaderboard', // where the live leaderboard message lives
 
   // Defaults for a server that hasn't changed anything yet.
   defaults: {

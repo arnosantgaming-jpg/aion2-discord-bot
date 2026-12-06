@@ -94,12 +94,12 @@ function buildNick(ign, gs, cp, formats) {
 
 /**
  * Parses a message into a command, or null if it isn't one.
- *   !gscs <region> <server> <ign>       -> { type: 'register', region, server, ign }
- *   !gscs remove                         -> { type: 'remove' }
- *   !gscs remove <@user>                 -> { type: 'remove', target }
- *   !gscs settings                       -> { type: 'settings' }
- *   !gscs help                           -> { type: 'help' }
- *   !gscs set <key> <value...>           -> { type: 'set', key, value }
+ *   !gscp <region> <server> <ign>       -> { type: 'register', region, server, ign }
+ *   !gscp remove                         -> { type: 'remove' }
+ *   !gscp remove <@user>                 -> { type: 'remove', target }
+ *   !gscp settings                       -> { type: 'settings' }
+ *   !gscp help                           -> { type: 'help' }
+ *   !gscp set <key> <value...>           -> { type: 'set', key, value }
  * Works with the bot mentioned instead of the prefix too ("@Bot as siel Arno").
  */
 function parseCommand(content, { prefix, botId, regions }) {
