@@ -25,34 +25,74 @@ Discord sends each `/gscp` command straight to a small Cloudflare Worker, which 
 second and renames the member immediately. A Cloudflare timer refreshes everyone every 5 minutes.
 Data lives in a free Cloudflare D1 database (tables are created automatically).
 
-**Slash commands:** members: `/gscp register` (region, server, IGN) · `/gscp remove` · `/gscp help`.
-Admins: `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|guide-channel` ·
+**Slash commands:** members: `/gscp register` (region, server, IGN) · `/gscp stats` (section, member, share) · `/gscp remove` · `/gscp help`.
+`/gscp stats` sections: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles; `share` posts the card in the stats channel.
+Admins: `/gscp-admin settings` · `/gscp-admin register member region server ign` · `/gscp-admin set nicknames|leaderboard|format|register-channel|log-channel|stats-channel|guide-channel` ·
 `/gscp-admin remove member`. `/gscp-admin` is only visible to members with **Manage Server** (change who can use it in
 Server Settings → Integrations → GS Tracker), and the bot checks the permission again either way.
 Replies are only visible to the person who ran the command. `log-channel` posts who registered or left in an
 admin channel; `guide-channel` posts a how-to-use guide (run it again to refresh the same post).
 
-### Setup
+### Setup — the lazy way (about 5 minutes)
 
-1. Create a free account at <https://dash.cloudflare.com/sign-up>.
-2. In this folder:
-   ```bash
-   bunx wrangler login                       # or npx; opens the browser to allow access
-   bunx wrangler d1 create aion2-gscp        # copy the database_id into wrangler.toml
-   bunx wrangler secret put DISCORD_TOKEN    # paste the bot token (Developer Portal → Bot → Reset Token)
-   bunx wrangler deploy                      # prints https://aion2-gscp-bot.<you>.workers.dev
-   ```
-   If you use a different bot, also change `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY` in `wrangler.toml`
-   (Developer Portal → General Information).
-3. Developer Portal → your app → **General Information** → **Interactions Endpoint URL**: paste the
-   workers.dev URL → **Save Changes**. Discord checks it right away, and the bot uploads the `/gscp` commands.
-4. Turn off the GitHub Actions workflow (Actions → GS/CP bot → ⋯ → Disable workflow) so only one copy runs.
+You need a free Cloudflare account (<https://dash.cloudflare.com/sign-up>) and a Discord app with a bot
+(<https://discord.com/developers/applications> → **New Application** → **Bot**). Then run one command.
 
-Logs: Cloudflare dashboard → Workers → aion2-gscp-bot → Logs, or `bunx wrangler tail`.
+**Windows** (PowerShell):
+```powershell
+irm https://raw.githubusercontent.com/arnosantgaming-jpg/aion2-discord-bot/main/scripts/install.ps1 | iex
+```
+
+**Linux / macOS** (terminal):
+```bash
+curl -fsSL https://raw.githubusercontent.com/arnosantgaming-jpg/aion2-discord-bot/main/scripts/install.sh | bash
+```
+
+Already downloaded the bot? Run `scripts\install.ps1` or `bash scripts/install.sh` from its folder instead.
+
+The installer:
+1. installs [Bun](https://bun.sh) if you have neither Bun nor Node.js 18+ (it asks first; no admin rights needed),
+2. downloads the bot into `./aion2-discord-bot` (or updates it),
+3. opens the browser so you can log in to Cloudflare,
+4. asks for your app's **Application ID** and **Public Key** (Developer Portal → General Information),
+5. creates the database, saves everything in `wrangler.toml` and deploys,
+6. asks for the **bot token** (Developer Portal → Bot → Reset Token). You paste it into Cloudflare's own
+   prompt, so it stays hidden and is stored only in Cloudflare,
+7. prints the two last clicks:
+   - Developer Portal → **General Information** → **Interactions Endpoint URL**: paste the printed
+     `https://….workers.dev` URL → **Save Changes**. Discord checks it, and the bot uploads its `/gscp` commands.
+   - Open the printed invite link and add the bot to your server. Then drag the bot's role above your
+     members' roles (Server Settings → Roles).
+
+**Updating:** run the same command again. It pulls the new code, keeps your settings and token, and redeploys.
+If you ran the GitHub Actions version before, turn that workflow off (Actions → GS/CP bot → ⋯ → Disable workflow)
+so only one copy runs.
+
+<details>
+<summary>Manual setup (what the installer does)</summary>
+
+```bash
+bunx wrangler login                       # or npx wrangler; opens the browser to allow access
+bunx wrangler d1 create aion2-gscp        # copy the database_id into wrangler.toml
+# wrangler.toml: set DISCORD_APP_ID and DISCORD_PUBLIC_KEY (Developer Portal → General Information)
+bunx wrangler deploy                      # prints https://aion2-gscp-bot.<you>.workers.dev
+bunx wrangler secret put DISCORD_TOKEN    # paste the bot token
+```
+Then set the Interactions Endpoint URL and invite the bot as in step 7 above.
+Invite link: `https://discord.com/oauth2/authorize?client_id=APP_ID&scope=bot+applications.commands&permissions=134302784`
+</details>
+
+### First steps in Discord
+
+1. `/gscp-admin set guide-channel` — posts the how-to-use guide (kept up to date automatically).
+2. Optional: `/gscp-admin set leaderboard`, `log-channel` (who registered), `stats-channel` (where shared stats go).
+   Channels named `gscp-register`, `gscp-leaderboard` and `gscp-stats` are found automatically, with or
+   without an emoji in front (e.g. `📊・gscp-stats`).
+3. Members run `/gscp register`, then `/gscp stats` to see their character.
+
+Logs: Cloudflare dashboard → Workers → aion2-gscp-bot → Logs.
 Limits on the free plan: each timer run refreshes the 15 least recently updated characters and changes at
 most 8 nicknames (tune `cloudflare.limits` in `config.js`), so big servers catch up over a few runs.
-
----
 
 ---
 
