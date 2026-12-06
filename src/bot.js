@@ -365,7 +365,7 @@ async function updateGuild({ discord, state, botId, gl, g, guild, find, tag, log
 function leaderboardEmbeds(rows, guildName, now) {
   rows.sort((a, b) => (b.c.cp - a.c.cp) || ((b.c.gs || 0) - (a.c.gs || 0)));
   const lines = rows.map((r, i) =>
-    `\`${String(i + 1).padStart(2)}.\` **${r.c.name || r.c.ign}** · ${r.c.cls || '?'} · GS ${fmt(r.c.gs)} · CP **${fmt(r.c.cp)}** · <@${r.uid}>`);
+    `\`${String(i + 1).padStart(2)}.\` **${r.c.name || r.c.ign}** · CP **${fmt(r.c.cp)}** · GS ${fmt(r.c.gs)} · ${r.c.cls || '?'} · <@${r.uid}>`);
   if (!lines.length) lines.push(`Nobody registered yet. Use \`${cfg.prefix} <region> <server> <IGN>\` in #${cfg.registerChannel}.`);
   const chunks = [];
   let cur = '';
