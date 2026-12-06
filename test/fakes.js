@@ -4,20 +4,26 @@
 let seq = 1000n;
 const nextId = () => String(++seq);
 
-function fakeDiscord({ guilds }) {
-  const sent = [], replies = [], reactions = [], renames = [], edits = [];
+function fakeDiscord({ guilds, noMemberList = false }) {
+  const sent = [], replies = [], reactions = [], renames = [], edits = [], interactionReplies = [], commandUploads = [];
   const g = id => guilds.find(x => x.id === id);
   const ok = r => r.status >= 200 && r.status < 300;
   const api = {
-    sent, replies, reactions, renames, edits, ok,
+    sent, replies, reactions, renames, edits, interactionReplies, commandUploads, ok, calls: 0,
     async me() { return { status: 200, data: { id: '100000000000000000', username: 'GS Tracker' } }; },
     async guilds() { return guilds.map(x => ({ id: x.id, name: x.name })); },
-    async guild(id) { const x = g(id); return { status: 200, data: { id, owner_id: x.owner, roles: x.roles } }; },
+    async guild(id) { const x = g(id); return { status: 200, data: { id, name: x.name, owner_id: x.owner, roles: x.roles } }; },
     async channels(id) { return { status: 200, data: g(id).channels.map(c => ({ id: c.id, name: c.name, type: 0 })) }; },
     async member(gid, uid) {
       const m = g(gid).members[uid];
       return m ? { status: 200, data: { user: { id: uid, username: m.username }, nick: m.nick || null, roles: m.roles || [] } } : { status: 404, data: { message: 'Unknown Member' } };
     },
+    async listMembers(gid) {
+      if (noMemberList) return { status: 403, data: { message: 'Missing Access' } };
+      return { status: 200, data: Object.entries(g(gid).members).map(([uid, m]) => ({ user: { id: uid, username: m.username }, nick: m.nick || null, roles: m.roles || [] })) };
+    },
+    async putCommands(appId, commands) { commandUploads.push({ appId, commands }); return { status: 200, data: commands }; },
+    async editOriginal(appId, token, body) { interactionReplies.push({ token, body }); return { status: 200, data: {} }; },
     async setNick(gid, uid, nick) { g(gid).members[uid].nick = nick; renames.push([gid, uid, nick]); return { status: 200, data: {} }; },
     async messages(cid, q) {
       const ch = guilds.flatMap(x => x.channels).find(c => c.id === cid);

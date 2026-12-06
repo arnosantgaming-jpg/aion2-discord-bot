@@ -2,3 +2,5 @@ node_modules/
 state/
 *.enc
 .env
+.wrangler/
+.dev.vars

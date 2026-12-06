@@ -48,6 +48,22 @@ function createDiscord(token, log = () => {}) {
     guild: id => call('GET', `/guilds/${id}`),
     channels: id => call('GET', `/guilds/${id}/channels`),
     member: (gid, uid) => call('GET', `/guilds/${gid}/members/${uid}`),
+    /** Every member in one go (needs the Server Members intent). Returns { status, data: [members] }. */
+    async listMembers(gid) {
+      const out = []; let after = '0';
+      for (let page = 0; page < 20; page++) {
+        const r = await call('GET', `/guilds/${gid}/members?limit=1000&after=${after}`);
+        if (!ok(r)) return r;
+        out.push(...r.data);
+        if (r.data.length < 1000) break;
+        after = r.data[r.data.length - 1].user.id;
+      }
+      return { status: 200, data: out };
+    },
+    /** Replace the bot's global slash commands. */
+    putCommands: (appId, commands) => call('PUT', `/applications/${appId}/commands`, commands),
+    /** Edit the reply to a slash command (interaction tokens last 15 minutes). */
+    editOriginal: (appId, itoken, body) => call('PATCH', `/webhooks/${appId}/${itoken}/messages/@original`, body),
     setNick: (gid, uid, nick) => call('PATCH', `/guilds/${gid}/members/${uid}`, { nick }, { reason: 'AION 2 GS/CP' }),
     messages: (cid, q) => call('GET', `/channels/${cid}/messages?${q}`),
     send: (cid, body) => call('POST', `/channels/${cid}/messages`, body),

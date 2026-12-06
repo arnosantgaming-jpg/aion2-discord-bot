@@ -1,0 +1,23 @@
+# Cloudflare Worker for the AION 2 GS/CP bot (slash commands + timer). See README "Cloudflare".
+name = "aion2-gscp-bot"
+main = "src/worker.mjs"
+compatibility_date = "2025-09-01"
+
+# Timer: refresh GS/CP, typed !gscp messages, nicknames, leaderboard.
+[triggers]
+crons = ["*/5 * * * *"]
+
+# Public values from the Discord Developer Portal (General Information). Not secret.
+# The bot token is a secret: set it with `wrangler secret put DISCORD_TOKEN`.
+[vars]
+DISCORD_APP_ID = "1560451771602567289"
+DISCORD_PUBLIC_KEY = "534b55b93a03f0a3e9e9770d549760fd0fddb09d2592d5f8d0a15fd6aae58f71"
+
+# Created with `wrangler d1 create aion2-gscp`; tables are created automatically on first use.
+[[d1_databases]]
+binding = "DB"
+database_name = "aion2-gscp"
+database_id = "REPLACE_WITH_DATABASE_ID"
+
+[observability]
+enabled = true

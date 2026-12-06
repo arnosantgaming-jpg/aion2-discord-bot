@@ -4,12 +4,51 @@ A free Discord bot that tracks your community's AION 2 **Gear Score** and **Comb
 Members register their main character with one message; the bot keeps their **nickname** and a
 **live leaderboard** up to date using NCSOFT's official character data.
 
-- No Google Sheets, no server to run: it runs on **GitHub Actions** every 15 minutes.
+Two ways to run it (same features, same rules):
+
+| | **Cloudflare Worker** (recommended) | **GitHub Actions** |
+|---|---|---|
+| Commands | `/gscp` slash commands, answered **instantly**; typed `!gscp` still works | typed `!gscp` only |
+| Nickname after registering | right away | next run (~15 min) |
+| GS/CP refresh | every 5 min | every 15 min |
+| Cost | free plan | free (public repo) |
+| Setup | [Cloudflare](#cloudflare-worker-instant-slash-commands) | [GitHub Actions](#running-your-own-copy-on-github-actions-about-15-minutes) |
+
 - One bot can serve many Discord servers; every server has its own members and settings.
 - Battleground boosts are filtered out automatically (huge temporary CP/GS jumps are ignored).
-- Registrations are stored **encrypted** in the repo, so a public repo doesn't expose anyone.
 
-> Because it runs on a schedule, the bot answers within **about 15 minutes**, not instantly.
+---
+
+## Cloudflare Worker (instant slash commands)
+
+Discord sends each `/gscp` command straight to a small Cloudflare Worker, which answers in about a
+second and renames the member immediately. A Cloudflare timer refreshes everyone every 5 minutes.
+Data lives in a free Cloudflare D1 database (tables are created automatically).
+
+**Slash commands:** `/gscp register` (region, server, IGN) · `/gscp remove` · `/gscp settings` · `/gscp help` ·
+admins: `/gscp set nicknames|leaderboard|format|register-channel` and `/gscp remove member`.
+
+### Setup
+
+1. Create a free account at <https://dash.cloudflare.com/sign-up>.
+2. In this folder:
+   ```bash
+   bunx wrangler login                       # or npx; opens the browser to allow access
+   bunx wrangler d1 create aion2-gscp        # copy the database_id into wrangler.toml
+   bunx wrangler secret put DISCORD_TOKEN    # paste the bot token (Developer Portal → Bot → Reset Token)
+   bunx wrangler deploy                      # prints https://aion2-gscp-bot.<you>.workers.dev
+   ```
+   If you use a different bot, also change `DISCORD_APP_ID` and `DISCORD_PUBLIC_KEY` in `wrangler.toml`
+   (Developer Portal → General Information).
+3. Developer Portal → your app → **General Information** → **Interactions Endpoint URL**: paste the
+   workers.dev URL → **Save Changes**. Discord checks it right away, and the bot uploads the `/gscp` commands.
+4. Turn off the GitHub Actions workflow (Actions → GS/CP bot → ⋯ → Disable workflow) so only one copy runs.
+
+Logs: Cloudflare dashboard → Workers → aion2-gscp-bot → Logs, or `bunx wrangler tail`.
+Limits on the free plan: each timer run refreshes the 15 least recently updated characters and changes at
+most 8 nicknames (tune `cloudflare.limits` in `config.js`), so big servers catch up over a few runs.
+
+---
 
 ---
 
@@ -52,7 +91,7 @@ Anyone with **Manage Server** can run these in #gscp-register:
 
 ---
 
-## Running your own copy (about 15 minutes)
+## Running your own copy on GitHub Actions (about 15 minutes)
 
 ### 1. Create the Discord bot
 

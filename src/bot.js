@@ -13,6 +13,12 @@ const TEXT_CHANNELS = new Set([0, 5]); // text, announcement
 const byId = (a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1);
 const fmt = n => (L.isGood(n) ? n.toLocaleString('en-US') : '—');
 
+/** Channel by saved ID, else by name (or one of its older names from config.channelAliases). */
+function findChannel(channels, id, name) {
+  const aliases = (cfg.channelAliases && cfg.channelAliases[name]) || [];
+  return channels.find(c => c.id === id) || channels.find(c => c.name === name) || channels.find(c => aliases.includes(c.name));
+}
+
 /** Full command list with examples, as a Discord embed. */
 function commandsEmbed(p) {
   const line = (cmd, what, ex) => `**\`${cmd}\`**\n${what}\n↳ e.g. \`${ex}\``;
@@ -78,7 +84,13 @@ function newGuild() {
   };
 }
 
-async function run({ discord, game, state, log = console.log, dryRun = false, now = Date.now() }) {
+/**
+ * limits (all optional, used on Cloudflare's free plan where one run may make only ~50 web requests):
+ *   commands  max !gscp messages handled per server per run (the rest wait for the next run)
+ *   refresh   max characters refreshed per run (least recently updated first)
+ *   renames   max nickname changes per server per run
+ */
+async function run({ discord, game, state, log = console.log, dryRun = false, now = Date.now(), limits = {} }) {
   const summary = { guilds: 0, commands: 0, registered: 0, refreshed: 0, held: 0, renamed: 0, leaderboards: 0, problems: [] };
   const me = await discord.me();
   if (!discord.ok(me)) throw new Error('Discord rejected the bot token (HTTP ' + me.status + '). Check the DISCORD_TOKEN secret.');
@@ -96,13 +108,13 @@ async function run({ discord, game, state, log = console.log, dryRun = false, no
       const [gi, ch] = await Promise.all([discord.guild(gl.id), discord.channels(gl.id)]);
       if (!discord.ok(gi) || !discord.ok(ch)) throw new Error(`can't read server info (HTTP ${gi.status}/${ch.status})`);
       const guild = gi.data, channels = ch.data.filter(c => TEXT_CHANNELS.has(c.type));
-      const find = (id, name) => channels.find(c => c.id === id) || channels.find(c => c.name === name);
+      const find = (id, name) => findChannel(channels, id, name);
       const reg = find(g.registerChannelId, cfg.registerChannel);
       ctx.push({ gl, g, guild, channels, find, tag });
       summary.guilds++;
       if (!reg) { log(`${tag} no #${cfg.registerChannel} channel yet, skipping sign-ups`); continue; }
       g.registerChannelId = reg.id;
-      const n = await handleCommands({ discord, game, state, g, guild, reg, channels, botId, tag, log, dryRun, now, summary });
+      const n = await handleCommands({ discord, game, state, g, guild, reg, channels, botId, tag, log, dryRun, now, summary, maxCommands: limits.commands });
       if (n) log(`${tag} handled ${n} command(s)`);
     } catch (err) {
       summary.problems.push(`${gl.name}: ${err.message}`);
@@ -114,8 +126,12 @@ async function run({ discord, game, state, log = console.log, dryRun = false, no
   const used = new Set();
   for (const g of Object.values(state.guilds)) for (const m of Object.values(g.members)) used.add(m.key);
   for (const k of Object.keys(state.chars)) if (!used.has(k)) delete state.chars[k];   // forget unused
-  const keys = [...used].filter(k => state.chars[k]);
-  log(`Refreshing ${keys.length} character(s)`);
+  let keys = [...used].filter(k => state.chars[k]);
+  keys.sort((a, b) => (state.chars[a].updatedAt || 0) - (state.chars[b].updatedAt || 0));   // stalest first
+  if (limits.refresh && keys.length > limits.refresh) {
+    log(`Refreshing ${limits.refresh} of ${keys.length} character(s) (the rest next run)`);
+    keys = keys.slice(0, limits.refresh);
+  } else log(`Refreshing ${keys.length} character(s)`);
   await L.mapLimit(keys, cfg.apiConcurrency, async key => {
     const c = state.chars[key];
     const r = await refreshChar({ game, c, now, log });
@@ -126,7 +142,7 @@ async function run({ discord, game, state, log = console.log, dryRun = false, no
   // ------------------------------------------------ phase 3: nicknames + leaderboard
   for (const x of ctx) {
     try {
-      await updateGuild({ discord, state, botId, ...x, log, dryRun, now, summary });
+      await updateGuild({ discord, state, botId, ...x, log, dryRun, now, summary, maxRenames: limits.renames });
     } catch (err) {
       summary.problems.push(`${x.gl.name}: ${err.message}`);
       log(`${x.tag} ❌ ${err.message}`);
@@ -137,7 +153,7 @@ async function run({ discord, game, state, log = console.log, dryRun = false, no
 
 // ---------------------------------------------------------------- commands
 
-async function handleCommands({ discord, game, state, g, guild, reg, channels, botId, tag, log, dryRun, now, summary }) {
+async function handleCommands({ discord, game, state, g, guild, reg, channels, botId, tag, log, dryRun, now, summary, maxCommands = Infinity }) {
   // Read new messages (oldest first).
   let msgs = [];
   if (g.lastMessageId) {
@@ -160,6 +176,7 @@ async function handleCommands({ discord, game, state, g, guild, reg, channels, b
 
   let handled = 0, emptyContent = 0;
   for (const m of msgs) {
+    if (handled >= maxCommands) { log(`${tag} more commands waiting; handling them next run`); break; }
     g.lastMessageId = m.id;
     if (!m.author || m.author.bot) continue;
     if (!m.content && !(m.attachments || []).length) emptyContent++;
@@ -192,7 +209,7 @@ async function needAdmin({ discord, guild, m, say }) {
   return false;
 }
 
-async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary }) {
+async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant = false }) {
   const p = cfg.prefix;
   switch (cmd.type) {
     case 'help': return say(helpText(p));
@@ -205,7 +222,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
 
     case 'settings': {
       const s = g.settings;
-      const lb = channels.find(c => c.id === g.leaderboardChannelId) || channels.find(c => c.name === cfg.leaderboardChannel);
+      const lb = findChannel(channels, g.leaderboardChannelId, cfg.leaderboardChannel);
       return say([
         '**Settings**',
         `• Nicknames: **${s.nicknames ? 'on' : 'off'}**`,
@@ -284,7 +301,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       log(`${tag}   registered ${m.author.username} -> ${c.name || c.ign} (${cmd.server})`);
       const statsLine = L.isGood(c.cp) ? ` — ${c.cls ? c.cls + ' · ' : ''}GS **${fmt(c.gs)}** · CP **${fmt(c.cp)}**` : '';
       return say(`✅ Registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})${statsLine}. ` +
-        'Your nickname and the leaderboard update on the next run.', '✅');
+        (instant ? 'Updating your nickname and the leaderboard now.' : 'Your nickname and the leaderboard update on the next run.'), '✅');
     }
   }
 }
@@ -315,35 +332,53 @@ async function refreshChar({ game, c, now, log }) {
 
 // ---------------------------------------------------------------- nicknames + leaderboard
 
-async function updateGuild({ discord, state, botId, gl, g, guild, find, tag, log, dryRun, now, summary }) {
+/**
+ * Nicknames + leaderboard for one server.
+ *   only        Set of user IDs: rename just these (used right after a slash command)
+ *   maxRenames  stop renaming after this many (the rest happen next run)
+ */
+async function updateGuild({ discord, state, botId, gl, g, guild, find, tag, log, dryRun, now, summary, only = null, maxRenames = Infinity }) {
   const entries = Object.entries(g.members);
   if (!entries.length) return;
   const formats = g.settings.format ? [g.settings.format, ...cfg.formats.slice(1)] : cfg.formats;
 
-  const botMember = g.settings.nicknames ? await discord.member(gl.id, botId) : null;
+  // One request for everyone when possible (needs Server Members intent); otherwise one per member.
+  const list = discord.listMembers ? await discord.listMembers(gl.id) : { status: 0 };
+  const byUid = discord.ok(list) ? new Map(list.data.map(m => [m.user.id, m])) : null;
+  const getMember = async uid => {
+    if (byUid) return byUid.has(uid) ? { status: 200, data: byUid.get(uid) } : { status: 404 };
+    return discord.member(gl.id, uid);
+  };
+
+  const botMember = g.settings.nicknames ? await getMember(botId) : null;
   const botTop = botMember && discord.ok(botMember) ? L.topRolePosition(botMember.data.roles, guild) : 0;
 
   const rows = [], blocked = [];
-  let renamed = 0;
+  let renamed = 0, attempts = 0, deferred = 0;
   await L.mapLimit(entries, cfg.discordConcurrency, async ([uid, reg]) => {
     const c = state.chars[reg.key];
     if (!c || !L.isGood(c.cp)) return;
-    const mr = await discord.member(gl.id, uid);
+    if (!byUid && only && !only.has(uid)) { rows.push({ uid, c }); return; }   // skip per-member lookups
+    const mr = await getMember(uid);
     if (mr.status === 404) { delete g.members[uid]; log(`${tag}   ${uid} left the server; registration removed`); return; }
     if (!discord.ok(mr)) return;
     const member = mr.data;
     rows.push({ uid, c });
+    if (only && !only.has(uid)) return;
     if (!g.settings.nicknames || c.status !== 'ok') return;
     if (uid === guild.owner_id) { blocked.push(member.user.username + ' (owner)'); return; }
     if (L.topRolePosition(member.roles, guild) >= botTop) { blocked.push(member.user.username + ' (role above bot)'); return; }
     const nick = L.buildNick(c.name || c.ign, c.gs, c.cp, formats);
     if (member.nick === nick) return;
+    if (attempts >= maxRenames) { deferred++; return; }
+    attempts++;
     if (dryRun) { log(`${tag}   (dry run) ${member.user.username} → "${nick}"`); renamed++; return; }
     const r = await discord.setNick(gl.id, uid, nick);
     if (discord.ok(r)) { renamed++; } else { log(`${tag}   ❌ rename ${member.user.username}: HTTP ${r.status} ${(r.data && r.data.message) || ''}`); }
   });
   summary.renamed += renamed;
   if (renamed) log(`${tag} renamed ${renamed} member(s)`);
+  if (deferred) log(`${tag} ${deferred} more rename(s) next run`);
   if (blocked.length) log(`${tag} can't rename (Discord doesn't allow it): ${blocked.join(', ')}`);
 
   if (!g.settings.leaderboard) return;
@@ -379,4 +414,4 @@ function leaderboardEmbeds(rows, guildName, now) {
   return embeds;
 }
 
-module.exports = { run, helpText, commandsEmbed, leaderboardEmbeds, refreshChar };
+module.exports = { run, helpText, commandsEmbed, leaderboardEmbeds, refreshChar, handleOne, updateGuild, newGuild, TEXT_CHANNELS, fmt, findChannel };

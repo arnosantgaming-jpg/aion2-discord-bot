@@ -1,0 +1,201 @@
+'use strict';
+/**
+ * Cloudflare Worker version of the bot.
+ *
+ *   fetch      Discord sends every /gscp slash command here. We answer "thinking..." at once, then
+ *              register / remove / change settings, rename that member and update the leaderboard.
+ *   scheduled  Every few minutes: the same run as the GitHub Actions version (typed !gscp messages,
+ *              GS/CP refresh, nicknames, leaderboard), with limits that fit Cloudflare's free plan.
+ *
+ * Storage is Cloudflare D1 (see schema.sql). Env:
+ *   DISCORD_TOKEN       bot token (secret)
+ *   DISCORD_APP_ID      application ID (wrangler.toml)
+ *   DISCORD_PUBLIC_KEY  application public key (wrangler.toml), used to check requests really come from Discord
+ *   DB                  D1 database binding
+ */
+const cfg = require('../config');
+const B = require('./bot');
+const Ops = require('./ops');
+const S = require('./slash');
+const { createDiscord } = require('./discord');
+
+const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
+const EPHEMERAL = 64;
+
+// ---------------------------------------------------------------- storage (D1)
+
+const SCHEMA = [
+  'CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, updated INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS ops (id INTEGER PRIMARY KEY AUTOINCREMENT, json TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS lock (id INTEGER PRIMARY KEY CHECK (id = 1), until INTEGER NOT NULL, owner TEXT NOT NULL)',
+  "INSERT OR IGNORE INTO lock (id, until, owner) VALUES (1, 0, '')",
+];
+
+function createStore(db) {
+  let ready = null;
+  const ensure = () => (ready = ready || db.batch(SCHEMA.map(s => db.prepare(s))));
+  return {
+    /** Saved state with every waiting change record applied. maxOp = last record included. */
+    async load() {
+      await ensure();
+      const row = await db.prepare('SELECT json FROM state WHERE id = 1').first();
+      const state = row ? JSON.parse(row.json) : { v: 1, guilds: {}, chars: {} };
+      state.guilds = state.guilds || {}; state.chars = state.chars || {};
+      const { results } = await db.prepare('SELECT id, json FROM ops ORDER BY id').all();
+      Ops.apply(state, results.map(r => JSON.parse(r.json)), B.newGuild);
+      return { state, maxOp: results.length ? results[results.length - 1].id : 0 };
+    },
+    /** Save the full state and drop the change records it already contains. */
+    async save(state, maxOp, now) {
+      await ensure();
+      await db.batch([
+        db.prepare('INSERT INTO state (id, json, updated) VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET json = ?1, updated = ?2')
+          .bind(JSON.stringify(state), now),
+        db.prepare('DELETE FROM ops WHERE id <= ?1').bind(maxOp),
+      ]);
+    },
+    async addOp(op, now) {
+      await ensure();
+      await db.prepare('INSERT INTO ops (json, at) VALUES (?1, ?2)').bind(JSON.stringify(op), now).run();
+    },
+    /** Only one timer run at a time; a crashed run's lock expires after ttlMs. */
+    async lock(owner, now, ttlMs) {
+      await ensure();
+      const r = await db.prepare('UPDATE lock SET until = ?1, owner = ?2 WHERE id = 1 AND until < ?3').bind(now + ttlMs, owner, now).run();
+      return r.meta.changes === 1;
+    },
+    async unlock(owner) {
+      await db.prepare('UPDATE lock SET until = 0 WHERE id = 1 AND owner = ?1').bind(owner).run();
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Discord request signatures
+
+const fromHex = h => (/^[0-9a-f]+$/i.test(h || '') && h.length % 2 === 0 ? new Uint8Array(h.match(/../g).map(b => parseInt(b, 16))) : null);
+
+async function verify(publicKeyHex, sigHex, timestamp, body) {
+  const pk = fromHex(publicKeyHex), sig = fromHex(sigHex);
+  if (!pk || !sig || !timestamp) return false;
+  try {
+    const key = await crypto.subtle.importKey('raw', pk, { name: 'Ed25519' }, false, ['verify']);
+    return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, new TextEncoder().encode(timestamp + body));
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- shared
+
+function deps(env, d = {}) {
+  // Shorter timeouts so a slash command always finishes inside Cloudflare's 30-second window.
+  cfg.timeoutMs = cfg.cloudflare.timeoutMs;
+  cfg.retries = cfg.cloudflare.retries;
+  const log = d.log || console.log;
+  return {
+    log,
+    now: d.now || (() => Date.now()),
+    discord: d.discord || createDiscord(env.DISCORD_TOKEN, log),
+    game: d.game || require('./game'),
+    store: d.store || createStore(env.DB),
+  };
+}
+
+async function registerCommands(d, env) {
+  const r = await d.discord.putCommands(env.DISCORD_APP_ID, S.COMMANDS);
+  d.log(d.discord.ok(r) ? `Slash commands uploaded (v${S.COMMANDS_VERSION})` : `❌ Could not upload slash commands: HTTP ${r.status} ${(r.data && r.data.message) || ''}`);
+  return d.discord.ok(r);
+}
+
+const emptySummary = () => ({ guilds: 0, commands: 0, registered: 0, refreshed: 0, held: 0, renamed: 0, leaderboards: 0, problems: [] });
+
+// ---------------------------------------------------------------- slash commands
+
+async function handleRequest(request, env, ctx, overrides) {
+  if (request.method !== 'POST') return new Response('AION 2 GS/CP bot is running.');
+  const body = await request.text();
+  const ok = await verify(env.DISCORD_PUBLIC_KEY, request.headers.get('x-signature-ed25519'), request.headers.get('x-signature-timestamp'), body);
+  if (!ok) return new Response('invalid request signature', { status: 401 });
+
+  const i = JSON.parse(body);
+  const d = deps(env, overrides);
+  if (i.type === 1) {                                     // PING: Discord checking the URL when you save it
+    ctx.waitUntil(registerCommands(d, env).catch(err => d.log('❌ ' + err.message)));
+    return json({ type: 1 });
+  }
+  if (i.type === 2 && i.data && i.data.name === 'gscp') {
+    if (!i.guild_id || !i.member) return json({ type: 4, data: { content: 'Use this command in a server.', flags: EPHEMERAL } });
+    const { cmd, ephemeral } = S.toCommand(i.data);
+    ctx.waitUntil(handleInteraction(i, cmd, d, env).catch(err => d.log('❌ slash command failed: ' + (err.stack || err))));
+    return json({ type: 5, data: ephemeral ? { flags: EPHEMERAL } : {} });   // "Bot is thinking..."
+  }
+  return json({ type: 4, data: { content: 'Unknown command.', flags: EPHEMERAL } });
+}
+
+async function handleInteraction(i, cmd, d, env) {
+  const { discord, game, store, log } = d;
+  const now = d.now();
+  const appId = env.DISCORD_APP_ID || i.application_id;
+  let replied = false;
+  const say = async (text, _emoji, embeds) => {
+    replied = true;
+    const r = await discord.editOriginal(appId, i.token, { content: text || '', embeds: embeds || [], allowed_mentions: { parse: [] } });
+    if (!discord.ok(r)) log(`❌ reply failed: HTTP ${r.status}`);
+  };
+
+  try {
+    if (cmd.type === 'slash-help') return await say(null, null, [S.slashHelpEmbed()]);
+
+    const { state } = await store.load();
+    const before = Ops.clone(state);
+    const gid = i.guild_id;
+    const g = state.guilds[gid] = state.guilds[gid] || B.newGuild();
+    g.settings = { ...cfg.defaults, ...g.settings };
+
+    const [gi, ch] = await Promise.all([discord.guild(gid), discord.channels(gid)]);
+    if (!discord.ok(gi) || !discord.ok(ch)) return await say(`⚠️ I can't read this server's info (HTTP ${gi.status}/${ch.status}). Check my permissions.`);
+    const guild = gi.data, channels = ch.data.filter(c => B.TEXT_CHANNELS.has(c.type));
+    const find = (id, name) => B.findChannel(channels, id, name);
+    const tag = `[${guild.name || gid}]`;
+    const user = i.member.user;
+    const m = { id: i.id, author: user, member: i.member };
+    const summary = emptySummary();
+
+    await B.handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant: true });
+
+    if (cmd.type === 'register' || cmd.type === 'remove' || cmd.type === 'set') {
+      // The bot user's ID is the application ID.
+      await B.updateGuild({ discord, state, botId: appId, gl: { id: gid, name: guild.name || gid }, g, guild, find, tag, log,
+        dryRun: false, now, summary, only: new Set([user.id]), maxRenames: 2 });
+    }
+    const op = Ops.diff(before, state, gid);
+    if (op) await store.addOp(op, now);
+    log(`${tag} /gscp ${cmd.type} by ${user.username}${summary.registered ? ' (registered)' : ''}${summary.renamed ? ', renamed' : ''}`);
+  } catch (err) {
+    log('❌ slash command error: ' + (err.stack || err));
+    if (!replied) await say('⚠️ Something went wrong. Please try again in a minute.');
+  }
+}
+
+// ---------------------------------------------------------------- timer
+
+async function runCron(env, overrides) {
+  const d = deps(env, overrides);
+  const { discord, game, store, log } = d;
+  const t0 = d.now(), owner = 'run-' + t0 + '-' + Math.random().toString(36).slice(2, 8);
+  if (!(await store.lock(owner, t0, 4 * 60 * 1000))) { log('Another run is still going; skipping this one'); return null; }
+  try {
+    const { state, maxOp } = await store.load();
+    if (state.commandsVersion !== S.COMMANDS_VERSION && (await registerCommands(d, env))) state.commandsVersion = S.COMMANDS_VERSION;
+    log(`===== AION 2 GS/CP bot (Cloudflare) ${new Date(t0).toISOString()} =====`);
+    const s = await B.run({ discord, game, state, log, now: t0, limits: cfg.cloudflare.limits });
+    await store.save(state, maxOp, d.now());
+    log(`===== DONE in ${((d.now() - t0) / 1000).toFixed(1)}s: ${s.guilds} server(s) | ${s.commands} command(s), ${s.registered} new | ` +
+      `${s.refreshed} refreshed, ${s.held} held | ${s.renamed} renamed | ${s.leaderboards} leaderboard(s) =====`);
+    return s;
+  } finally {
+    await store.unlock(owner);
+  }
+}
+
+module.exports = { handleRequest, handleInteraction, runCron, createStore, verify, registerCommands };
