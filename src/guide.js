@@ -7,9 +7,10 @@ const L = require('./lib');
  * registerChannelId: where members should run the commands (shown as a clickable #channel).
  * leaderboardChannelId: where the leaderboard is (only when the leaderboard is on).
  */
-function guideEmbed(registerChannelId, leaderboardChannelId = null) {
+function guideEmbed(registerChannelId, leaderboardChannelId = null, statsChannelId = null) {
   const where = registerChannelId ? `<#${registerChannelId}>` : null;
   const board = leaderboardChannelId ? `<#${leaderboardChannelId}>` : null;
+  const statsCh = statsChannelId ? `<#${statsChannelId}>` : null;
   const example = L.buildNick('Arno', 2465, 118443, cfg.formats);
   return {
     title: '📖 How to use the GS/CP bot',
@@ -17,7 +18,8 @@ function guideEmbed(registerChannelId, leaderboardChannelId = null) {
     description: 'The bot keeps your **nickname** and the **leaderboard** up to date with your main character\'s ' +
       'Gear Score and Combat Power, straight from NCSOFT.' +
       (where ? `\n\n📍 **Use the commands in ${where}**` : '') +
-      (board ? `\n🏆 **Leaderboard:** ${board}` : ''),
+      (board ? `\n🏆 **Leaderboard:** ${board}` : '') +
+      (statsCh ? `\n📊 **Shared stats:** ${statsCh}` : ''),
     fields: [
       { name: '1️⃣ Register your main', value: [
         where ? `In ${where}, type \`/gscp register\` and fill in:` : 'Type `/gscp register` and fill in:',
@@ -33,7 +35,7 @@ function guideEmbed(registerChannelId, leaderboardChannelId = null) {
           : 'and you appear on the leaderboard. Numbers refresh by themselves every few minutes.',
         'Only you see the bot\'s reply.',
       ].join('\n') },
-      { name: '📊 See your stats', value: '`/gscp stats` — pick a **section**: overview, daevanion, equipment, arcana, skills, pet & wings, skins or titles. Add **member** to look at someone else, **share** to post it for everyone.' },
+      { name: '📊 See your stats', value: `\`/gscp stats\` — pick a **section**: overview, daevanion, equipment, arcana, skills, pet & wings, skins or titles. Add **member** to look at someone else, **share** to post it ${statsCh ? 'in ' + statsCh : 'for everyone'}.` },
       { name: '🔁 Changed main?', value: 'Run `/gscp register` again with the new character.' },
       { name: '🗑️ Leaving the tracker?', value: '`/gscp remove` (your nickname stays until you change it).' },
       { name: 'ℹ️ Good to know', value: [

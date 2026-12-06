@@ -223,7 +223,7 @@ async function handleInteraction(i, cmd, d, env) {
     const find = (id, name) => B.findChannel(channels, id, name);
     const tag = `[${guild.name || gid}]`;
     const user = i.member.user;
-    const m = { id: i.id, author: user, member: i.member };
+    const m = { id: i.id, author: user, member: i.member, channelId: i.channel_id };
     const summary = emptySummary();
 
     await B.handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant: true });

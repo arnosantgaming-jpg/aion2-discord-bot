@@ -17,7 +17,8 @@ const fmt = n => (L.isGood(n) ? n.toLocaleString('en-US') : '—');
 /** Channel by saved ID, else by name (or one of its older names from config.channelAliases). */
 function findChannel(channels, id, name) {
   const aliases = (cfg.channelAliases && cfg.channelAliases[name]) || [];
-  return channels.find(c => c.id === id) || channels.find(c => c.name === name) || channels.find(c => aliases.includes(c.name));
+  const bare = n => String(n || '').replace(/^[^a-z0-9]+/i, '');     // "📝・gscp-register" -> "gscp-register"
+  return channels.find(c => c.id === id) || channels.find(c => bare(c.name) === name) || channels.find(c => aliases.includes(bare(c.name)));
 }
 
 /** Full command list with examples, as a Discord embed. */
@@ -215,7 +216,8 @@ async function needAdmin({ discord, guild, m, say }) {
 function guideBody(g, channels) {
   const reg = g.registerChannelId || (findChannel(channels, null, cfg.registerChannel) || {}).id;
   const lb = g.settings.leaderboard ? (findChannel(channels, g.leaderboardChannelId, cfg.leaderboardChannel) || {}).id : null;
-  return { embeds: [guideEmbed(reg, lb)], allowed_mentions: { parse: [] } };
+  const st = (findChannel(channels, g.statsChannelId, cfg.statsChannel) || {}).id;
+  return { embeds: [guideEmbed(reg, lb, st)], allowed_mentions: { parse: [] } };
 }
 
 /** If a guide has been posted, update it in place (after channel / leaderboard settings change). */
@@ -314,6 +316,13 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         g.logChannelId = chan;
         return say(`✅ Sign-ups and removals will be logged in <#${chan}>.`, '✅');
       }
+      if (cmd.key === 'stats' || cmd.key === 'stats-channel') {
+        if (onoff === false) { g.statsChannelId = null; return say('✅ Shared stats will be posted where the command is used.', '✅'); }
+        if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see (or `off`).', '❌');
+        g.statsChannelId = chan;
+        await refreshGuide({ discord, g, channels, dryRun, log, tag });
+        return say(`✅ Shared stats will be posted in <#${chan}>.`, '✅');
+      }
       if (cmd.key === 'guide' || cmd.key === 'guide-channel') {
         if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see.', '❌');
         const body = guideBody(g, channels);
@@ -323,7 +332,7 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         g.guideChannelId = chan; g.guideMessageId = r.data.id;
         return say(`✅ Guide posted in <#${chan}>.`, '✅');
       }
-      return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log` or `guide`.', '❌');
+      return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log`, `stats` or `guide`.', '❌');
     }
 
     case 'stats': {
@@ -342,7 +351,16 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         return say(why ? `⚠️ NCSOFT didn't answer right now (${why}). Try again in a minute.`
           : '⚠️ NCSOFT no longer knows this character (renamed or recreated?). It gets looked up again on the next refresh.', '⚠️');
       }
-      return say(null, null, [SC.statsEmbed(pr, { member: cmd.target ? uid : null, section, gear })]);
+      const card = SC.statsEmbed(pr, { member: cmd.target ? uid : null, section, gear });
+      if (!cmd.share) return say(null, null, [card]);
+      // Shared: post in the stats channel (or here if there is none), tell the user where.
+      card.footer.text = `Shared by ${m.author.username} · ` + card.footer.text;
+      const sc = findChannel(channels, g.statsChannelId, cfg.statsChannel);
+      const where = sc ? sc.id : m.channelId;
+      if (!where) return say(null, null, [card]);
+      const r = dryRun ? { status: 200 } : await discord.send(where, { embeds: [card], allowed_mentions: { parse: [] } });
+      if (!discord.ok(r)) return say(`⚠️ Couldn't post in <#${where}> (HTTP ${r.status}), so here it is just for you.`, '⚠️', [card]);
+      return say(`📊 Shared in <#${where}>.`, '✅');
     }
 
     case 'register': {

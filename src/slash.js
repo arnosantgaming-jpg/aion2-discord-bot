@@ -9,7 +9,7 @@ const L = require('./lib');
 const { SECTIONS } = require('./statscard');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 6;
+const COMMANDS_VERSION = 7;
 const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;
@@ -34,7 +34,7 @@ const COMMANDS = [{
       options: [
         { type: STRING, name: 'section', description: 'Which part (default: overview)', choices: SECTIONS.map(x => ({ name: x.name, value: x.value })) },
         { type: USER, name: 'member', description: 'Someone else (default: you)' },
-        { type: BOOL, name: 'share', description: 'Post it for everyone in the channel (default: only you see it)' },
+        { type: BOOL, name: 'share', description: 'Post it for everyone in the stats channel (default: only you see it)' },
       ],
     },
     { type: SUB, name: 'remove', description: 'Unregister yourself' },
@@ -71,6 +71,8 @@ const COMMANDS = [{
           options: [{ type: CHANNEL, name: 'channel', description: 'Channel', required: true, channel_types: TEXT_CHANNEL_TYPES }] },
         { type: SUB, name: 'log-channel', description: 'Admin channel that logs who registered or left (leave empty to turn off)',
           options: [{ type: CHANNEL, name: 'channel', description: 'Admin log channel', channel_types: TEXT_CHANNEL_TYPES }] },
+        { type: SUB, name: 'stats-channel', description: 'Where shared /gscp stats go (leave empty = where the command is used)',
+          options: [{ type: CHANNEL, name: 'channel', description: 'Stats channel', channel_types: TEXT_CHANNEL_TYPES }] },
         { type: SUB, name: 'guide-channel', description: 'Post (or refresh) the how-to-use guide in a channel',
           options: [{ type: CHANNEL, name: 'channel', description: 'Channel for the guide', required: true, channel_types: TEXT_CHANNEL_TYPES }] },
       ],
@@ -105,7 +107,8 @@ function toCommand(data) {
       const cmd = { type: 'stats', section: opt(o, 'section') || 'overview' };
       const member = opt(o, 'member');
       if (member) cmd.target = member;
-      return { cmd, ephemeral: !opt(o, 'share') };
+      if (opt(o, 'share')) cmd.share = true;
+      return { cmd, ephemeral: true };   // shared cards are posted as a separate message
     }
     case 'settings': return { cmd: { type: 'settings' }, ephemeral: true };
     case 'help': return { cmd: { type: 'slash-help' }, ephemeral: true };
@@ -126,6 +129,10 @@ function toCommand(data) {
         const ch = opt(so, 'channel');
         return { cmd: { type: 'set', key: 'log', value: ch ? `<#${ch}>` : 'off' }, ephemeral: true };
       }
+      if (s.name === 'stats-channel') {
+        const ch = opt(so, 'channel');
+        return { cmd: { type: 'set', key: 'stats', value: ch ? `<#${ch}>` : 'off' }, ephemeral: true };
+      }
       if (s.name === 'guide-channel') return { cmd: { type: 'set', key: 'guide', value: `<#${opt(so, 'channel')}>` }, ephemeral: true };
       return { cmd: { type: 'error', error: 'Unknown setting.' }, ephemeral: true };
     }
@@ -144,7 +151,7 @@ function slashHelpEmbed(registerChannelId, admin = false) {
     fields: [
       { name: '👤 Members', value: [
         l('/gscp register region server ign', 'Register your main (again to change it). Your nickname updates right away.'),
-        l('/gscp stats section member share', 'Live stats: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles. Add `member` for someone else, `share` to post it for everyone.'),
+        l('/gscp stats section member share', 'Live stats: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles. Add `member` for someone else, `share` to post it in the stats channel.'),
         l('/gscp remove', 'Unregister yourself.'),
       ].join('\n\n') },
       ...(admin ? [{ name: '🛠️ Admins — /gscp-admin (only Manage Server can see it)', value: [
@@ -154,6 +161,7 @@ function slashHelpEmbed(registerChannelId, admin = false) {
         l('/gscp-admin set leaderboard enabled|channel', 'Turn the leaderboard on/off or move it.'),
         l('/gscp-admin set format format', 'Nickname format with {ign} {gs} {cp} {cpk}, or `default`.'),
         l('/gscp-admin set log-channel channel', 'Log who registered or left in an admin channel (empty = off).'),
+        l('/gscp-admin set stats-channel channel', 'Where shared stats are posted (empty = where the command is used).'),
         l('/gscp-admin set guide-channel channel', 'Post the how-to-use guide in a channel.'),
         l('/gscp-admin set register-channel channel', 'Where members use the commands (shown in the guide).'),
         l('/gscp-admin remove member', "Remove someone's registration."),

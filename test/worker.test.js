@@ -398,7 +398,25 @@ test('/gscp stats: every section renders; private by default, share posts public
   }
   assert.ok(!/Wrath Wave/.test(JSON.stringify(e)), 'unlearned skills hidden');
 
-  res = await send(w, env, kp, interaction(ADMIN, stats([{ name: 'member', value: MEMBER.id }, { name: 'share', value: true }])));
-  assert.deepEqual(await res.json(), { type: 5, data: {} }, 'shared = public');
-  assert.match(w.discord.interactionReplies.pop().body.embeds[0].description, /<@222222222222222222>/);
+  // No stats channel: shared card is posted where the command was used.
+  const shared = interaction(ADMIN, stats([{ name: 'member', value: MEMBER.id }, { name: 'share', value: true }]));
+  shared.channel_id = 'C1';
+  await send(w, env, kp, shared);
+  assert.match(w.discord.interactionReplies.pop().body.content, /Shared in <#C1>/);
+  assert.match(w.discord.sent.filter(x => x.cid === 'C1').pop().body.embeds[0].description, /<@222222222222222222>/);
+});
+
+test('channels with emoji prefixes are found; shared stats go to the stats channel', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.reg.name = '📝・gscp-register'; w.lb.name = '🏆・gscp-leaderboard';
+  w.guild.channels.push({ id: '505', name: '📊・gscp-stats', messages: [] });
+  await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
+  assert.equal(w.discord.sent[0].cid, 'C2', 'leaderboard found by its emoji name');
+
+  const res = await send(w, env, kp, interaction(MEMBER, { options: [{ type: 1, name: 'stats', options: [{ name: 'section', value: 'skills' }, { name: 'share', value: true }] }] }));
+  assert.deepEqual(await res.json(), { type: 5, data: { flags: 64 } }, 'the confirmation is private');
+  assert.match(w.discord.interactionReplies.pop().body.content, /Shared in <#505>/);
+  const post = w.discord.sent.filter(x => x.cid === '505').pop();
+  assert.match(post.body.embeds[0].footer.text, /Shared by flora_member|Shared by /);
 });
