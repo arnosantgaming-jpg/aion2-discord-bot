@@ -17,7 +17,7 @@ DISCORD_PUBLIC_KEY = "534b55b93a03f0a3e9e9770d549760fd0fddb09d2592d5f8d0a15fd6aa
 [[d1_databases]]
 binding = "DB"
 database_name = "aion2-gscp"
-database_id = "REPLACE_WITH_DATABASE_ID"
+database_id = "46ed0f93-9e5c-49c4-b422-721f5f0d73e1"
 
 [observability]
 enabled = true
