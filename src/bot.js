@@ -62,6 +62,7 @@ function helpText(p) {
     `• See every command with examples: \`${p} commands\``,
     `• Register your main: \`${p} <region> <server> <IGN>\` e.g. \`${p} as siel Arno\``,
     '  Regions: `as` (Asia), `eu` (Europe), `nae` (NA East), `naw` (NA West). Posting again replaces it.',
+    `• Your stats: \`${p} stats [overview|daevanion|equipment|arcana|skills|pet-wings|skins|titles] [@member]\``,
     `• Unregister: \`${p} remove\``,
     `• Current settings: \`${p} settings\``,
     '**Admins** (Manage Server):',
@@ -323,6 +324,25 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         return say(`✅ Guide posted in <#${chan}>.`, '✅');
       }
       return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log` or `guide`.', '❌');
+    }
+
+    case 'stats': {
+      const SC = require('./statscard');
+      const section = cmd.section || 'overview';
+      if (!SC.SECTIONS.some(x => x.value === section)) return say(`❌ Pick one of: ${SC.SECTIONS.map(x => '`' + x.value + '`').join(', ')}.`, '❌');
+      const uid = cmd.target || m.author.id;
+      const reg = g.members[uid];
+      if (!reg) return say(cmd.target ? `<@${uid}> isn't registered.` : "You aren't registered yet. Use `/gscp register` first.", '❌');
+      const c = state.chars[reg.key];
+      if (!c || !c.ref) return say('❌ That character has no data yet. Try again in a few minutes.', '❌');
+      const [pr, gear] = await Promise.all([game.profile(c.region, c.ref), SC.needsGear(section) ? game.gear(c.region, c.ref) : null]);
+      const bad = x => !x || x === 'stale' || x.error;
+      if (bad(pr) || (SC.needsGear(section) && bad(gear))) {
+        const why = (pr && pr.error) || (gear && gear.error);
+        return say(why ? `⚠️ NCSOFT didn't answer right now (${why}). Try again in a minute.`
+          : '⚠️ NCSOFT no longer knows this character (renamed or recreated?). It gets looked up again on the next refresh.', '⚠️');
+      }
+      return say(null, null, [SC.statsEmbed(pr, { member: cmd.target ? uid : null, section, gear })]);
     }
 
     case 'register': {

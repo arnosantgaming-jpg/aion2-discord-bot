@@ -58,3 +58,9 @@ test('state is encrypted, round-trips, and refuses a wrong key', () => {
   assert.throws(() => State.load(file, 'wrong key wrong key'), /wrong STATE_KEY/);
   assert.deepEqual(State.load(file + '.missing', 'correct horse battery staple'), State.empty());
 });
+
+test('parseCommand: stats with section and member in any order', () => {
+  const o = { prefix: '!gscp', regions: ['as', 'eu', 'nae', 'naw'] };
+  assert.deepEqual(L.parseCommand('!gscp stats', o), { type: 'stats' });
+  assert.deepEqual(L.parseCommand('!gscp stats <@123> Skills', o), { type: 'stats', target: '123', section: 'skills' });
+});

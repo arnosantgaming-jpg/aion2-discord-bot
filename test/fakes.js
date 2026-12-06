@@ -1,3 +1,4 @@
+const L = require('../src/lib');
 'use strict';
 // In-memory stand-ins for Discord and the game API, used by the tests.
 
@@ -62,6 +63,36 @@ function fakeGame(chars) {
       calls.stats++;
       const c = Object.values(chars).find(x => x.id === ref.id);
       return c ? { gs: c.gs, cp: c.cp, level: c.level || 45, cls: c.cls || 'Gladiator', name: c.name } : 'stale';
+    },
+    // Small NCSOFT-shaped JSON run through the real parsers.
+    async profile(region, ref) {
+      calls.profile = (calls.profile || 0) + 1;
+      const c = Object.values(chars).find(x => x.id === ref.id);
+      if (!c) return 'stale';
+      return L.parseProfile({
+        profile: { characterName: c.name, className: 'Gladiator', characterLevel: 45, serverName: 'Siel', regionName: 'Kopitiam',
+          raceName: 'Elyos', titleName: 'Tour Guide', combatPower: c.cp },
+        stat: { statList: [{ type: 'STR', name: 'STR', value: 120, statSecondList: ['Attack increase +5'] },
+          { type: 'Nezekan', name: 'Nezekan', value: 30, statSecondList: ['Defense +60'] }, { type: 'ItemLevel', name: 'Item Level', value: c.gs }] },
+        daevanion: { boardList: [{ name: 'Nezekan', open: 1, openPercent: 66, openNodeCount: 58, totalNodeCount: 88 }] },
+        title: { ownedCount: 256, totalCount: 307, titleList: [{ equipCategory: 'Attack', grade: 'Unique', name: 'Unbound by Genus',
+          ownedCount: 85, totalCount: 106, equipStatList: [{ desc: 'Critical Hit +68' }], statList: [{ desc: 'PvE Damage Boost +1%' }] }] },
+      });
+    },
+    async gear(region, ref) {
+      calls.gear = (calls.gear || 0) + 1;
+      return L.parseGear({
+        equipment: {
+          equipmentList: [
+            { slotPos: 41, slotPosName: 'Arcana1', name: 'Chalice of Vigor', grade: 'Unique', enchantLevel: 5, exceedLevel: 0 },
+            { slotPos: 1, slotPosName: 'MainHand', name: 'Dragon Lord Greatsword', grade: 'Unique', enchantLevel: 15, exceedLevel: 4 },
+          ],
+          skinList: [{ slotPos: 3, slotPosName: 'Helmet', name: 'Lazy Day Pajamas (Helm)', grade: 'Special' }],
+        },
+        petwing: { pet: { name: 'Little Ghost', level: 3 }, wing: { name: 'Talisra Wings', grade: 'Unique', enchantLevel: 0 } },
+        skill: { skillList: [{ name: 'Keen Strike', category: 'Active', skillLevel: 12, equip: 1, acquired: 1 },
+          { name: 'Wrath Wave', category: 'Dp', skillLevel: 0, equip: 0, acquired: 0 }] },
+      });
     },
   };
 }

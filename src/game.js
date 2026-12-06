@@ -47,4 +47,20 @@ async function stats(region, ref) {
   return v || 'stale';
 }
 
-module.exports = { lookup, stats };
+/** Full profile for the stats card. Returns profile object | 'stale' | { error }. */
+async function profile(region, ref) {
+  const url = `${API}?lang=en-US&characterId=${encodeURIComponent(ref.id)}&serverId=${ref.serverId}&region=${region}`;
+  const r = await get(url, true);
+  if (r.status !== 200) return { error: r.error || 'game API HTTP ' + r.status };
+  return L.parseProfile(r.body) || 'stale';
+}
+
+/** Gear, skills, pet/wings, skins. Returns object | 'stale' | { error }. */
+async function gear(region, ref) {
+  const url = `${API.replace('/info', '/equipment')}?lang=en-US&characterId=${encodeURIComponent(ref.id)}&serverId=${ref.serverId}&region=${region}`;
+  const r = await get(url, true);
+  if (r.status !== 200) return { error: r.error || 'game API HTTP ' + r.status };
+  return L.parseGear(r.body) || 'stale';
+}
+
+module.exports = { lookup, stats, profile, gear };

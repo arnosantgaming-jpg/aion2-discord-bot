@@ -324,7 +324,7 @@ test('reply retries while Discord has not registered the "thinking..." answer ye
 test('admin commands live in /gscp-admin, hidden from members; help hides the admin section', async () => {
   const [member, admin] = S.COMMANDS;
   assert.equal(member.name, 'gscp');
-  assert.deepEqual(member.options.map(o => o.name), ['register', 'remove', 'help']);
+  assert.deepEqual(member.options.map(o => o.name), ['register', 'stats', 'remove', 'help']);
   assert.ok(!member.default_member_permissions, 'members see /gscp');
   assert.equal(admin.name, 'gscp-admin');
   assert.equal(admin.default_member_permissions, String(1 << 5), 'only Manage Server sees /gscp-admin');
@@ -370,4 +370,35 @@ test('/gscp-admin register: admins register someone else, renamed at once and lo
   assert.equal(w.guild.members[MEMBER.id].nick, 'flora | GS 2100 | CP 102.1k', 'Flora renamed right away');
   const log = w.discord.sent.filter(x => x.cid === '303').pop().body.content;
   assert.match(log, /📝 <@999999999999999999> registered <@222222222222222222> as \*\*flora\*\*/);
+});
+
+test('/gscp stats: every section renders; private by default, share posts publicly; member option', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  const stats = opts => ({ options: [{ type: 1, name: 'stats', options: opts }] });
+
+  let res = await send(w, env, kp, interaction(MEMBER, stats([])));
+  assert.match(w.discord.interactionReplies.pop().body.content, /aren't registered/);
+  await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
+
+  res = await send(w, env, kp, interaction(MEMBER, stats([])));
+  assert.deepEqual(await res.json(), { type: 5, data: { flags: 64 } });
+  let e = w.discord.interactionReplies.pop().body.embeds[0];
+  assert.match(e.title, /flora — Gladiator · Lv\. 45/);
+  assert.match(e.fields[0].value, /\*\*STR\*\* 120 — Attack \+5/);
+  assert.equal(w.game.calls.gear || 0, 0, 'overview needs no equipment call');
+
+  const expect = { daevanion: /Nezekan/, equipment: /Main hand\*\* Dragon Lord Greatsword \+15 ★4/, arcana: /Chalice of Vigor \+5/,
+    skills: /✅ Keen Strike — Lv\. 12/, 'pet-wings': /Little Ghost — Lv\. 3/, skins: /Lazy Day Pajamas/, titles: /Unbound by Genus/ };
+  for (const [section, re] of Object.entries(expect)) {
+    await send(w, env, kp, interaction(MEMBER, stats([{ name: 'section', value: section }])));
+    e = w.discord.interactionReplies.pop().body.embeds[0];
+    assert.match(JSON.stringify(e.fields), re, section);
+    for (const f of e.fields) assert.ok(f.value.length <= 1024 && f.name.length <= 256, section + ' within Discord limits');
+  }
+  assert.ok(!/Wrath Wave/.test(JSON.stringify(e)), 'unlearned skills hidden');
+
+  res = await send(w, env, kp, interaction(ADMIN, stats([{ name: 'member', value: MEMBER.id }, { name: 'share', value: true }])));
+  assert.deepEqual(await res.json(), { type: 5, data: {} }, 'shared = public');
+  assert.match(w.discord.interactionReplies.pop().body.embeds[0].description, /<@222222222222222222>/);
 });

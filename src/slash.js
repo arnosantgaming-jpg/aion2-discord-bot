@@ -6,9 +6,10 @@
 
 const cfg = require('../config');
 const L = require('./lib');
+const { SECTIONS } = require('./statscard');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 5;
+const COMMANDS_VERSION = 6;
 const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;
@@ -27,6 +28,14 @@ const COMMANDS = [{
     {
       type: SUB, name: 'register', description: 'Register (or change) your main character',
       options: [REGION, SERVER, IGN],
+    },
+    {
+      type: SUB, name: 'stats', description: 'Show live stats, gear, skills… for you or a member',
+      options: [
+        { type: STRING, name: 'section', description: 'Which part (default: overview)', choices: SECTIONS.map(x => ({ name: x.name, value: x.value })) },
+        { type: USER, name: 'member', description: 'Someone else (default: you)' },
+        { type: BOOL, name: 'share', description: 'Post it for everyone in the channel (default: only you see it)' },
+      ],
     },
     { type: SUB, name: 'remove', description: 'Unregister yourself' },
     { type: SUB, name: 'help', description: 'How to use the bot' },
@@ -92,6 +101,12 @@ function toCommand(data) {
       const target = opt(o, 'member');
       return { cmd: target ? { type: 'remove', target } : { type: 'remove' }, ephemeral: true };
     }
+    case 'stats': {
+      const cmd = { type: 'stats', section: opt(o, 'section') || 'overview' };
+      const member = opt(o, 'member');
+      if (member) cmd.target = member;
+      return { cmd, ephemeral: !opt(o, 'share') };
+    }
     case 'settings': return { cmd: { type: 'settings' }, ephemeral: true };
     case 'help': return { cmd: { type: 'slash-help' }, ephemeral: true };
     case 'set': {
@@ -129,6 +144,7 @@ function slashHelpEmbed(registerChannelId, admin = false) {
     fields: [
       { name: '👤 Members', value: [
         l('/gscp register region server ign', 'Register your main (again to change it). Your nickname updates right away.'),
+        l('/gscp stats section member share', 'Live stats: overview, daevanion, equipment, arcana, skills, pet & wings, skins, titles. Add `member` for someone else, `share` to post it for everyone.'),
         l('/gscp remove', 'Unregister yourself.'),
       ].join('\n\n') },
       ...(admin ? [{ name: '🛠️ Admins — /gscp-admin (only Manage Server can see it)', value: [

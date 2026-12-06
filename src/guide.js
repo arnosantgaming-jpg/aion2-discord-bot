@@ -33,6 +33,7 @@ function guideEmbed(registerChannelId, leaderboardChannelId = null) {
           : 'and you appear on the leaderboard. Numbers refresh by themselves every few minutes.',
         'Only you see the bot\'s reply.',
       ].join('\n') },
+      { name: '📊 See your stats', value: '`/gscp stats` — pick a **section**: overview, daevanion, equipment, arcana, skills, pet & wings, skins or titles. Add **member** to look at someone else, **share** to post it for everyone.' },
       { name: '🔁 Changed main?', value: 'Run `/gscp register` again with the new character.' },
       { name: '🗑️ Leaving the tracker?', value: '`/gscp remove` (your nickname stays until you change it).' },
       { name: 'ℹ️ Good to know', value: [
