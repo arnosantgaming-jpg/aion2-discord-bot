@@ -296,6 +296,7 @@ test('admin log channel records sign-ups and removals; guide is posted once and 
   const guide = w.discord.sent.filter(x => x.cid === '404');
   assert.equal(guide.length, 1);
   assert.match(guide[0].body.embeds[0].title, /How to use/);
+  assert.match(guide[0].body.embeds[0].description, /Use the commands in <#C1>/, 'points at the register channel');
   await send(w, env, kp, interaction(ADMIN, set('guide-channel', [{ name: 'channel', value: '404' }]), { roles: ['R_OFFICER'] }));
   assert.equal(w.discord.sent.filter(x => x.cid === '404').length, 1, 'second time edits the same post');
   assert.ok(w.discord.edits.find(e => e.cid === '404'));

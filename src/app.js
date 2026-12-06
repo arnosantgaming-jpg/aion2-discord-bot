@@ -173,7 +173,11 @@ async function handleRequest(request, env, ctx, overrides) {
     if (!i.guild_id || !i.member) return json({ type: 4, data: { content: 'Use this command in a server.', flags: EPHEMERAL } });
     const { cmd, ephemeral } = S.toCommand(i.data);
     // Static answers go back in one step; no follow-up needed.
-    if (cmd.type === 'slash-help') return json({ type: 4, data: { embeds: [S.slashHelpEmbed()], flags: EPHEMERAL } });
+    if (cmd.type === 'slash-help') {
+      let regId = null;
+      try { const g = (await d.store.load()).state.guilds[i.guild_id]; regId = g && g.registerChannelId; } catch { /* help still works */ }
+      return json({ type: 4, data: { embeds: [S.slashHelpEmbed(regId)], flags: EPHEMERAL } });
+    }
     if (cmd.type === 'error') return json({ type: 4, data: { content: '❌ ' + cmd.error, flags: EPHEMERAL, allowed_mentions: { parse: [] } } });
     ctx.waitUntil(handleInteraction(i, cmd, d, env).catch(err => d.log('❌ slash command failed: ' + (err.stack || err))));
     return json({ type: 5, data: ephemeral ? { flags: EPHEMERAL } : {} });   // "Bot is thinking..."
@@ -203,7 +207,7 @@ async function handleInteraction(i, cmd, d, env) {
   };
 
   try {
-    if (cmd.type === 'slash-help') return await say(null, null, [S.slashHelpEmbed()]);
+    if (cmd.type === 'slash-help') return await say(null, null, [S.slashHelpEmbed(null)]);
 
     const { state } = await store.load();
     const before = Ops.clone(state);

@@ -3,16 +3,19 @@
 const cfg = require('../config');
 const L = require('./lib');
 
-function guideEmbed() {
+/** registerChannelId: where members should run the commands (shown as a clickable #channel). */
+function guideEmbed(registerChannelId) {
+  const where = registerChannelId ? `<#${registerChannelId}>` : null;
   const example = L.buildNick('Arno', 2465, 118443, cfg.formats);
   return {
     title: '📖 How to use the GS/CP bot',
     color: 0xc9a227,
     description: 'The bot keeps your **nickname** and the **leaderboard** up to date with your main character\'s ' +
-      'Gear Score and Combat Power, straight from NCSOFT.',
+      'Gear Score and Combat Power, straight from NCSOFT.' +
+      (where ? `\n\n📍 **Use the commands in ${where}**` : ''),
     fields: [
       { name: '1️⃣ Register your main', value: [
-        'Type `/gscp register` and fill in:',
+        where ? `In ${where}, type \`/gscp register\` and fill in:` : 'Type `/gscp register` and fill in:',
         '• **region** — Asia, Europe, NA East or NA West',
         '• **server** — e.g. `siel`',
         '• **ign** — your character name, capitals matter (`Arno` ≠ `arno`)',

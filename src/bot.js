@@ -297,7 +297,8 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       }
       if (cmd.key === 'guide' || cmd.key === 'guide-channel') {
         if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see.', '❌');
-        const body = { embeds: [guideEmbed()], allowed_mentions: { parse: [] } };
+        const regId = g.registerChannelId || (findChannel(channels, null, cfg.registerChannel) || {}).id;
+        const body = { embeds: [guideEmbed(regId)], allowed_mentions: { parse: [] } };
         let r = g.guideChannelId === chan && g.guideMessageId ? await discord.edit(chan, g.guideMessageId, body) : { status: 404 };
         if (r.status === 404 || r.status === 403) r = await discord.send(chan, body);
         if (!discord.ok(r)) return say(`❌ Couldn't post in <#${chan}> (HTTP ${r.status}). Give me Send Messages + Embed Links there.`, '❌');

@@ -98,12 +98,13 @@ function toCommand(data) {
   return { cmd: { type: 'error', error: 'Unknown command.' }, ephemeral: true };
 }
 
-function slashHelpEmbed() {
+function slashHelpEmbed(registerChannelId) {
   const l = (c, what) => `**\`${c}\`**\n${what}`;
   return {
     title: '📖 GS/CP bot — commands',
     color: 0xc9a227,
-    description: 'Type `/gscp` and pick a command. Replies are instant and only you see them.',
+    description: (registerChannelId ? `📍 Use these commands in <#${registerChannelId}>.\n` : '') +
+      'Type `/gscp` and pick a command. Replies are instant and only you see them.',
     fields: [
       { name: '👤 Members', value: [
         l('/gscp register region server ign', 'Register your main (again to change it). Your nickname updates right away.'),
