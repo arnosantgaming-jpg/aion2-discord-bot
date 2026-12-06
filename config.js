@@ -29,7 +29,6 @@ module.exports = {
   // Nickname formats: the first that fits Discord's 32-character limit is used.
   // {ign} {gs} {cp}=102,299 {cpk}=102.3k
   formats: [
-    '{ign} | GS {gs} | CP {cp}',
     '{ign} | GS {gs} | CP {cpk}',
     '{ign} | {gs} | {cpk}',
   ],

@@ -45,7 +45,7 @@ function commandsEmbed(p) {
         ].join('\n\n'),
       },
     ],
-    footer: { text: 'Nickname example: Arno | GS 2323 | CP 112,046' },
+    footer: { text: 'Nickname example: Arno | GS 2323 | CP 112.1k' },
   };
 }
 

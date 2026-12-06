@@ -27,7 +27,7 @@ In the **#gscp-register** channel:
 
 Regions: `as` (Asia), `eu` (Europe), `nae` (NA East), `naw` (NA West). IGN capitals matter.
 The bot replies ✅ with your GS/CP (or ❌ with the reason). Your nickname becomes e.g.
-`Arno | GS 2323 | CP 112,046` and you appear on the leaderboard.
+`Arno | GS 2323 | CP 112.1k` and you appear on the leaderboard.
 
 ## For server admins
 

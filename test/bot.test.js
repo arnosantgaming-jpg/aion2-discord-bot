@@ -54,8 +54,8 @@ test('members register, get renamed, and a leaderboard is posted then edited', a
   assert.equal(w.discord.replies.length, 3);
   assert.match(w.discord.replies[0].content, /Registered \*\*Arno\*\* \(siel, Asia\).*GS \*\*2,323\*\* · CP \*\*112,046\*\*/);
   assert.deepEqual(w.discord.renames.map(r => [r[1], r[2]]).sort(), [
-    ['111111111111111111', 'Arno | GS 2323 | CP 112,046'],
-    ['222222222222222222', 'Zen | GS 1733 | CP 76,123'],
+    ['111111111111111111', 'Arno | GS 2323 | CP 112k'],
+    ['222222222222222222', 'Zen | GS 1733 | CP 76.1k'],
   ], 'owner is never renamed');
   assert.equal(w.discord.sent.length, 1, 'leaderboard posted');
   const lb = w.discord.sent[0].body.embeds[0];
@@ -69,7 +69,7 @@ test('members register, get renamed, and a leaderboard is posted then edited', a
   assert.equal(s2.commands, 0, 'old messages are not handled twice');
   assert.equal(w.discord.sent.length, 1);
   assert.equal(w.discord.edits.length, 1);
-  assert.equal(w.guild.members['111111111111111111'].nick, 'Arno | GS 2323 | CP 113,000');
+  assert.equal(w.guild.members['111111111111111111'].nick, 'Arno | GS 2323 | CP 113k');
   assert.equal(w.game.calls.lookup, 3, 'characters looked up only once');
 });
 
@@ -151,7 +151,7 @@ test('battleground boost is held, then discarded when it ends', async () => {
   const s = await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 + 9e5 });
   assert.equal(s.held, 1);
   assert.equal(state.chars['as|siel|arno'].cp, 112046, 'boost not saved');
-  assert.equal(w.guild.members['111111111111111111'].nick, 'Arno | GS 2323 | CP 112,046');
+  assert.equal(w.guild.members['111111111111111111'].nick, 'Arno | GS 2323 | CP 112k');
 
   w.game.chars['as|siel|arno'].cp = 112500;           // left the battleground
   await run({ discord: w.discord, game: w.game, state, log: quiet, now: 1e12 + 18e5 });

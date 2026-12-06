@@ -25,7 +25,7 @@ test('parseCommand', () => {
 });
 
 test('buildNick keeps within 32 characters', () => {
-  assert.equal(L.buildNick('Arno', 2323, 112046, cfg.formats), 'Arno | GS 2323 | CP 112,046');
+  assert.equal(L.buildNick('Arno', 2323, 112046, cfg.formats), 'Arno | GS 2323 | CP 112k');
   assert.equal(L.buildNick('Zeraphynez', 2712, 139736, cfg.formats), 'Zeraphynez | GS 2712 | CP 139.7k');
   const long = L.buildNick('ThisIsAVeryLongCharacterName', 2131, 95944, cfg.formats);
   assert.equal([...long].length, 32);
