@@ -16,7 +16,8 @@ const SECTIONS = [
 ];
 const needsGear = section => !!(SECTIONS.find(s => s.value === section) || {}).gear;
 
-const GRADE = { Mythic: '🟥', Legend: '🟧', Unique: '🟨', Epic: '🟪', Rare: '🟦', Special: '🟩', Common: '⬜' };
+// Same colors as NCSOFT's character pages (grade order low -> high: Common, Rare, Legend, Unique, Epic, Mythic; Special is its own teal).
+const GRADE = { Common: '⬜', Rare: '🟩', Legend: '🟦', Unique: '🟨', Epic: '🟧', Mythic: '🟥', Special: '💠' };
 const dot = g => GRADE[g] || '▫️';
 const SLOT = {
   MainHand: 'Main hand', SubHand: 'Off hand', Torso: 'Chest', Pants: 'Legs', Helmet: 'Head', Shoulder: 'Shoulders',
