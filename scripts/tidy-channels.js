@@ -76,6 +76,7 @@ async function main() {
   else if (stats.name !== statsName || stats.topic !== statsTopic) plan.push({ what: `#${stats.name}: rename/topic`, id: stats.id, patch: { name: statsName, topic: statsTopic } });
   plan.push({ what: 'order: guide, register, leaderboard, stats', key: 'order' });
 
+  console.log('Found: ' + [guide, reg, lb, stats].map(c => (c ? '#' + c.name : '—')).join(', '));
   for (const p of plan) console.log('• ' + p.what);
   if (!APPLY) { console.log('\nNothing changed. Run again with --apply to do it.'); return; }
 
@@ -94,7 +95,9 @@ async function main() {
   // The guide only joins the order if it already lives in this category (don't drag it out of its own).
   const order = [guide && guide.parent_id === category ? guide : null, reg, lb, statsCh].filter(Boolean);
   const base = Math.min(...order.map(c => c.position || 0));
-  await api('PATCH', `/guilds/${pick.id}/channels`, order.map((c, i) => ({ id: c.id, position: base + i, parent_id: category })));
+  // Discord moves one channel into a category per request, then positions can be set together.
+  for (const c of order) if (c.parent_id !== category) { await api('PATCH', `/channels/${c.id}`, { parent_id: category }); c.parent_id = category; }
+  await api('PATCH', `/guilds/${pick.id}/channels`, order.map((c, i) => ({ id: c.id, position: base + i })));
   console.log(`\n✅ Done. Shared stats now go to #${statsName}.`);
 }
 
