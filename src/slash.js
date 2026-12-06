@@ -8,7 +8,7 @@ const cfg = require('../config');
 const L = require('./lib');
 
 // Bump when COMMANDS changes so the bot re-uploads them.
-const COMMANDS_VERSION = 3;
+const COMMANDS_VERSION = 4;
 const MANAGE_GUILD = String(1 << 5);
 
 const SUB = 1, GROUP = 2, STRING = 3, BOOL = 5, USER = 6, CHANNEL = 7;

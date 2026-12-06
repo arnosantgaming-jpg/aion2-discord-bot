@@ -139,7 +139,9 @@ function deps(env, d = {}) {
 
 async function registerCommands(d, env) {
   const r = await d.discord.putCommands(env.DISCORD_APP_ID, S.COMMANDS);
-  await d.store.event('commands', d.discord.ok(r) ? `uploaded v${S.COMMANDS_VERSION}` : `upload failed: HTTP ${r.status}`, d.now());
+  const names = d.discord.ok(r) && Array.isArray(r.data) ? r.data.map(c => `/${c.name}${c.default_member_permissions ? ' (perm ' + c.default_member_permissions + ')' : ''}`).join(', ') : '';
+  await d.store.event('commands', d.discord.ok(r) ? `uploaded v${S.COMMANDS_VERSION}: ${names}` :
+    `upload failed: HTTP ${r.status} ${JSON.stringify(r.data || {}).slice(0, 300)}`, d.now());
   d.log(d.discord.ok(r) ? `Slash commands uploaded (v${S.COMMANDS_VERSION})` : `❌ Could not upload slash commands: HTTP ${r.status} ${(r.data && r.data.message) || ''}`);
   return d.discord.ok(r);
 }
