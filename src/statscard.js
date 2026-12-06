@@ -16,8 +16,11 @@ const SECTIONS = [
 ];
 const needsGear = section => !!(SECTIONS.find(s => s.value === section) || {}).gear;
 
-// Same colors as NCSOFT's character pages (grade order low -> high: Common, Rare, Legend, Unique, Epic, Mythic; Special is its own teal).
+// Colors from NCSOFT's character pages. The API's grade names are older than the game's:
+//   API Legend = in-game Epic (blue), API Epic = in-game Heroic (orange).
+// In-game order: Common < Rare < Epic < Unique < Heroic (< Mythic); Special (runes, wing looks) is separate.
 const GRADE = { Common: '⬜', Rare: '🟩', Legend: '🟦', Unique: '🟨', Epic: '🟧', Mythic: '🟥', Special: '💠' };
+const GRADE_KEY = '⬜ Common · 🟩 Rare · 🟦 Epic · 🟨 Unique · 🟧 Heroic · 💠 Special';
 const dot = g => GRADE[g] || '▫️';
 const SLOT = {
   MainHand: 'Main hand', SubHand: 'Off hand', Torso: 'Chest', Pants: 'Legs', Helmet: 'Head', Shoulder: 'Shoulders',
@@ -74,10 +77,12 @@ function statsEmbed(pr, { member, section = 'overview', gear = null } = {}) {
       break;
     }
     case 'equipment':
+      e.footer.text = GRADE_KEY + '\n' + e.footer.text;
       f.push(...chunk('🛡️ Equipment', gear.gear.map(itemLine)));
       if (!gear.gear.length) f.push({ name: '🛡️ Equipment', value: 'Nothing equipped.' });
       break;
     case 'arcana':
+      e.footer.text = GRADE_KEY + '\n' + e.footer.text;
       f.push(...chunk('🔮 Arcana, runes & amulet', gear.arcana.map(itemLine)));
       if (!gear.arcana.length) f.push({ name: '🔮 Arcana', value: 'Nothing equipped.' });
       break;
@@ -102,6 +107,7 @@ function statsEmbed(pr, { member, section = 'overview', gear = null } = {}) {
       break;
     }
     case 'skins':
+      e.footer.text = GRADE_KEY + '\n' + e.footer.text;
       f.push(...chunk('👗 Appearance', gear.skins.map(it => `${dot(it.grade)} **${slot(it.slot)}** ${it.name}`)));
       if (!gear.skins.length) f.push({ name: '👗 Appearance', value: 'No skins equipped.' });
       break;
