@@ -26,7 +26,7 @@ async function api(method, path, body) {
       headers: { Authorization: 'Bot ' + TOKEN, 'Content-Type': 'application/json', 'X-Audit-Log-Reason': 'Tidy GS/CP channels' },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (r.status === 429) { await new Promise(res => setTimeout(res, 1000 * ((await r.json()).retry_after || 1) + 200)); continue; }
+    if (r.status === 429) { const wait = ((await r.json().catch(() => ({}))).retry_after || 1) * 1000 + 200; await new Promise(res => setTimeout(res, wait)); continue; }
     const data = r.status === 204 ? null : await r.json().catch(() => null);
     if (!r.ok) throw new Error(`${method} ${path} -> HTTP ${r.status} ${(data && data.message) || ''}`);
     return data;
