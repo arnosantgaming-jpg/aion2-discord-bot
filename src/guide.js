@@ -1,0 +1,38 @@
+'use strict';
+// The "how to use the bot" post that admins put in a channel with /gscp set guide-channel.
+const cfg = require('../config');
+const L = require('./lib');
+
+function guideEmbed() {
+  const example = L.buildNick('Arno', 2465, 118443, cfg.formats);
+  return {
+    title: '📖 How to use the GS/CP bot',
+    color: 0xc9a227,
+    description: 'The bot keeps your **nickname** and the **leaderboard** up to date with your main character\'s ' +
+      'Gear Score and Combat Power, straight from NCSOFT.',
+    fields: [
+      { name: '1️⃣ Register your main', value: [
+        'Type `/gscp register` and fill in:',
+        '• **region** — Asia, Europe, NA East or NA West',
+        '• **server** — e.g. `siel`',
+        '• **ign** — your character name, capitals matter (`Arno` ≠ `arno`)',
+        '',
+        '**Example:** `/gscp register region:Asia server:siel ign:Arno`',
+      ].join('\n') },
+      { name: '2️⃣ That\'s it', value: [
+        `Your nickname changes right away, e.g. \`${example}\`,`,
+        'and you appear on the leaderboard. Numbers refresh by themselves every few minutes.',
+        'Only you see the bot\'s reply.',
+      ].join('\n') },
+      { name: '🔁 Changed main?', value: 'Run `/gscp register` again with the new character.' },
+      { name: '🗑️ Leaving the tracker?', value: '`/gscp remove` (your nickname stays until you change it).' },
+      { name: 'ℹ️ Good to know', value: [
+        '• Big temporary jumps (battleground boosts) are ignored until they last 12 hours.',
+        '• The server owner and people with roles above the bot can\'t be renamed (Discord rule).',
+        '• `/gscp help` shows every command.',
+      ].join('\n') },
+    ],
+  };
+}
+
+module.exports = { guideEmbed };

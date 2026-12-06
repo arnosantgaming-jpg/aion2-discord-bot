@@ -120,7 +120,7 @@ test('/gscp register: answers at once, renames the member and posts the leaderbo
   const w = world(); const { kp, publicHex } = await keys();
   const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
   const res = await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
-  assert.deepEqual(await res.json(), { type: 5, data: {} }, 'public "thinking..." reply');
+  assert.deepEqual(await res.json(), { type: 5, data: { flags: 64 } }, 'only the user sees the reply');
 
   const reply = w.discord.interactionReplies[0].body.content;
   assert.match(reply, /✅ Registered \*\*flora\*\*.*CP \*\*102,099\*\*.*now/);
@@ -267,4 +267,36 @@ test('old #gscs-* channel names still work', async () => {
   w.reg.messages.push(msg(ADMIN, '!gscp as siel Arno'));
   const s = await app.runCron(env, w.over);
   assert.equal(s.registered, 1, 'typed sign-up read from #gscs-register');
+});
+
+test('admin log channel records sign-ups and removals; guide is posted once and refreshed in place', async () => {
+  const w = world(); const { kp, publicHex } = await keys();
+  const env = { DISCORD_PUBLIC_KEY: publicHex, DISCORD_APP_ID: BOT };
+  w.guild.channels.push({ id: '303', name: 'mod-log', messages: [] }, { id: '404', name: '🔄・aion2-sync', messages: [] });
+  const set = (name, options) => ({ options: [{ type: 2, name: 'set', options: [{ type: 1, name, options }] }] });
+
+  await send(w, env, kp, interaction(MEMBER, set('log-channel', [{ name: 'channel', value: '303' }])));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Only members with/, 'admins only');
+  await send(w, env, kp, interaction(ADMIN, set('log-channel', [{ name: 'channel', value: '303' }]), { roles: ['R_OFFICER'] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /logged in <#303>/);
+
+  await send(w, env, kp, interaction(MEMBER, register('as', 'siel', 'flora')));
+  const logs = () => w.discord.sent.filter(x => x.cid === '303').map(x => x.body.content);
+  assert.match(logs()[0], /📝 <@222222222222222222> registered \*\*flora\*\* \(siel, Asia\) · GS 2,100 · CP 102,099/);
+  assert.deepEqual(w.discord.sent.find(x => x.cid === '303').body.allowed_mentions, { parse: [] }, 'nobody gets pinged');
+  await send(w, env, kp, interaction(MEMBER, { options: [{ type: 1, name: 'remove' }] }));
+  assert.match(logs()[1], /🗑️ <@222222222222222222> unregistered \(\*\*flora\*\*\)/);
+
+  await send(w, env, kp, interaction(ADMIN, set('guide-channel', [{ name: 'channel', value: '404' }]), { roles: ['R_OFFICER'] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Guide posted in <#404>/);
+  const guide = w.discord.sent.filter(x => x.cid === '404');
+  assert.equal(guide.length, 1);
+  assert.match(guide[0].body.embeds[0].title, /How to use/);
+  await send(w, env, kp, interaction(ADMIN, set('guide-channel', [{ name: 'channel', value: '404' }]), { roles: ['R_OFFICER'] }));
+  assert.equal(w.discord.sent.filter(x => x.cid === '404').length, 1, 'second time edits the same post');
+  assert.ok(w.discord.edits.find(e => e.cid === '404'));
+
+  // Turning the log off.
+  await send(w, env, kp, interaction(ADMIN, set('log-channel', []), { roles: ['R_OFFICER'] }));
+  assert.match(w.discord.interactionReplies.pop().body.content, /Admin log turned \*\*off\*\*/);
 });

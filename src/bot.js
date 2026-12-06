@@ -8,6 +8,7 @@
  */
 const cfg = require('../config');
 const L = require('./lib');
+const { guideEmbed } = require('./guide');
 
 const TEXT_CHANNELS = new Set([0, 5]); // text, announcement
 const byId = (a, b) => (BigInt(a.id) < BigInt(b.id) ? -1 : 1);
@@ -189,7 +190,7 @@ async function handleCommands({ discord, game, state, g, guild, reg, channels, b
       if (emoji) await discord.react(reg.id, m.id, emoji);
     };
     try {
-      await handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary });
+      await handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, dryRun });
     } catch (err) {
       log(`${tag}   ⚠️ command from ${m.author.username} failed: ${err.message}`);
       await say('⚠️ Something went wrong handling that. Please try again later.', '⚠️');
@@ -209,8 +210,17 @@ async function needAdmin({ discord, guild, m, say }) {
   return false;
 }
 
-async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant = false }) {
+/** Post a line in the admin log channel, if one is set. */
+async function postLog({ discord, g, channels, text, dryRun, log, tag }) {
+  if (!g.logChannelId || !channels.find(c => c.id === g.logChannelId)) return;
+  if (dryRun) { log(`${tag}   (dry run) log: ${text}`); return; }
+  const r = await discord.send(g.logChannelId, { content: text, allowed_mentions: { parse: [] } });
+  if (!discord.ok(r)) log(`${tag}   ❌ log channel: HTTP ${r.status} (bot needs Send Messages there)`);
+}
+
+async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say, tag, log, now, summary, instant = false, dryRun = false }) {
   const p = cfg.prefix;
+  const adminLog = text => postLog({ discord, g, channels, text, dryRun, log, tag });
   switch (cmd.type) {
     case 'help': return say(helpText(p));
     case 'commands': {
@@ -228,6 +238,8 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         `• Nicknames: **${s.nicknames ? 'on' : 'off'}**`,
         `• Leaderboard: **${s.leaderboard ? 'on' : 'off'}**${lb ? ` in <#${lb.id}>` : ` (no #${cfg.leaderboardChannel} channel found)`}`,
         `• Nickname format: \`${s.format || cfg.formats[0]}\``,
+        `• Admin log: ${g.logChannelId ? `<#${g.logChannelId}>` : '**off**'}`,
+        `• Guide: ${g.guideChannelId ? `<#${g.guideChannelId}>` : '**not posted**'}`,
         `• Registered members: **${Object.keys(g.members).length}**`,
       ].join('\n'));
     }
@@ -236,8 +248,12 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
       const target = cmd.target || m.author.id;
       if (cmd.target && cmd.target !== m.author.id && !(await needAdmin({ discord, guild, m, say }))) return;
       if (!g.members[target]) return say(cmd.target ? `<@${target}> isn't registered.` : "You aren't registered.", '❌');
+      const was = state.chars[g.members[target].key];
       delete g.members[target];
       log(`${tag}   removed registration for ${target}`);
+      await adminLog(cmd.target && cmd.target !== m.author.id
+        ? `🗑️ <@${m.author.id}> removed <@${target}>'s registration${was ? ` (**${was.name || was.ign}**)` : ''}`
+        : `🗑️ <@${target}> unregistered${was ? ` (**${was.name || was.ign}**)` : ''}`);
       return say(`✅ Removed ${cmd.target ? `<@${target}>'s` : 'your'} registration. (The current nickname stays until changed by hand.)`, '✅');
     }
 
@@ -273,7 +289,22 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         g.registerChannelId = chan; g.lastMessageId = null;
         return say(`✅ Sign-ups will be read from <#${chan}> from now on.`, '✅');
       }
-      return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format` or `register`.', '❌');
+      if (cmd.key === 'log' || cmd.key === 'log-channel') {
+        if (onoff === false) { g.logChannelId = null; return say('✅ Admin log turned **off**.', '✅'); }
+        if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see (or `off`).', '❌');
+        g.logChannelId = chan;
+        return say(`✅ Sign-ups and removals will be logged in <#${chan}>.`, '✅');
+      }
+      if (cmd.key === 'guide' || cmd.key === 'guide-channel') {
+        if (!chan || !channels.find(c => c.id === chan)) return say('❌ Mention a channel I can see.', '❌');
+        const body = { embeds: [guideEmbed()], allowed_mentions: { parse: [] } };
+        let r = g.guideChannelId === chan && g.guideMessageId ? await discord.edit(chan, g.guideMessageId, body) : { status: 404 };
+        if (r.status === 404 || r.status === 403) r = await discord.send(chan, body);
+        if (!discord.ok(r)) return say(`❌ Couldn't post in <#${chan}> (HTTP ${r.status}). Give me Send Messages + Embed Links there.`, '❌');
+        g.guideChannelId = chan; g.guideMessageId = r.data.id;
+        return say(`✅ Guide posted in <#${chan}>.`, '✅');
+      }
+      return say('❌ Unknown setting. Use `nicknames`, `leaderboard`, `format`, `register`, `log` or `guide`.', '❌');
     }
 
     case 'register': {
@@ -296,8 +327,12 @@ async function handleOne({ discord, game, state, g, guild, channels, m, cmd, say
         Object.assign(c, { gs: st.gs, cp: st.cp, level: st.level, cls: st.cls, name: st.name || c.ign, updatedAt: now, status: 'ok', pending: null });
       }
       state.chars[key] = c;
+      const prev = g.members[m.author.id] && g.members[m.author.id].key !== key ? state.chars[g.members[m.author.id].key] : null;
       g.members[m.author.id] = { key, registeredAt: now };
       summary.registered++;
+      await adminLog(`📝 <@${m.author.id}> registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})` +
+        (L.isGood(c.cp) ? ` · GS ${fmt(c.gs)} · CP ${fmt(c.cp)}` : '') +
+        (prev ? ` — was **${prev.name || prev.ign}**` : ''));
       log(`${tag}   registered ${m.author.username} -> ${c.name || c.ign} (${cmd.server})`);
       const statsLine = L.isGood(c.cp) ? ` — ${c.cls ? c.cls + ' · ' : ''}GS **${fmt(c.gs)}** · CP **${fmt(c.cp)}**` : '';
       return say(`✅ Registered **${c.name || c.ign}** (${cmd.server}, ${cfg.regionNames[cmd.region]})${statsLine}. ` +
